@@ -1,0 +1,165 @@
+from django.db import models
+from django.contrib.auth.models import AbstractUser
+from django.core.validators import RegexValidator
+
+
+# Create your models here.
+phone_validator =RegexValidator(
+    regex = r'^\+?256?\d{9}$',
+    message = "Phone number must be entered in the format: '7+++++++++'. Up to 9 digits allowed."
+)
+class Users(AbstractUser):
+    email = models.EmailField(unique=True)
+    first_name = models.CharField(max_length = 30)
+    last_name = models.CharField(max_length = 30)
+    phone_number = models.CharField(max_length = 15, validators =[phone_validator],blank=False, null=False)
+    address = models.CharField(max_length = 255, blank=False, null=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+class Roles(models.Model):
+    role_id = models.AutoField(primary_key=True)
+    role_name = models.CharField(max_length=50, unique=True)
+
+class UserRoles(models.Model):
+    user_role_id = models.AutoField(primary_key=True)
+    user_id = models.ForeignKey(Users, on_delete = models.CASCADE)
+    assigned_at = models.DateTimeField(auto_now_add =True)
+
+class Chapters(models.Model):
+    chapter_id = models.AutoField(primary_key=True)
+    chapter_name = models.CharField(max_length=100, unique=True)
+    region = models.CharField(max_length = 100, unique=True)
+
+class MembershipCategories(models.Model):
+    category_id = models.AutoField(primary_key=True)
+    category_name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=False, null=False)  
+    fee = models.DecimalField(max_digits=10, decimal_places=2, blank=False, null=False)
+
+class Memberships(models.Model):
+    membership_id = models.AutoField(primary_key=True)
+    user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    category_id = models.ForeignKey(MembershipCategories, on_delete=models.CASCADE)
+    start_date = models.DateField(blank=False, null=False)
+    end_date = models.DateField(blank=False, null=False)
+    status = models.CharField(max_length=20, 
+                              choices=[('active', 'Active'), ('inactive', 'Inactive')],
+                                default='active')      
+    payment_status = models.CharField(max_length=20,
+                                      choices=[('paid', 'Paid'), ('unpaid', 'Unpaid')], default='unpaid')
+
+
+class Payments(models.Model):
+    payment_id = models.AutoField(primary_key=True)
+    membership_id = models.ForeignKey(Memberships, on_delete=models.CASCADE)
+    user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    amount = models.DecimalField(max_digits=10, decimal_places=2, blank=False, null=False)
+    payment_method = models.CharField(max_length=50, blank=False, null=False)
+    transaction_id = models.CharField(max_length=100, unique=True, blank=False, null=False)
+    status = models.CharField(max_length =20, choices =
+                              [('successful','Successful'),('failed','Failed'),
+                                ('pending', 'Pending')], default='pending')
+    payment_date = models.DateTimeField(auto_now_add=True)
+
+
+class DiscountCodes(models.Model):
+    code_id = models.AutoField(primary_key=True)
+    code_string = models.TextField(blank=False, null=False)
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, blank=False, null=False)
+    valid_from = models.DateField(blank=False, null=False)
+    valid_until = models.DateField(blank=False, null=False)
+    is_active = models.BooleanField(default=True)    
+
+
+class Programmes(models.Model):
+    programme_id = models.AutoField(primary_key=True)
+    title = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=False, null=False)
+    start_date = models.DateField(blank=False, null=False)
+    end_date = models.DateField(blank=False, null=False)
+
+
+class ProgrammeApplications(models.Model):  
+    application_id = models.AutoField(primary_key=True)
+    programme_id = models.ForeignKey(Programmes, on_delete=models.CASCADE)
+    user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    application_date = models.DateField(auto_now_add=True)
+    status = models.CharField(max_length=20, choices=[('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected')], default='pending' )
+    notes = models.TextField(blank=True, null=True)
+
+
+class ApplicationReviews(models.Model):
+    review_id = models.AutoField(primary_key=True)
+    application_id = models.ForeignKey(ProgrammeApplications, on_delete=models.CASCADE)
+    reviewer_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    review_date = models.DateField(auto_now_add=True)
+    comments = models.TextField(blank=True, null=True)
+    rating = models.IntegerField(blank=True, null=True, validators=[RegexValidator(regex=r'^[1-5]$', message='Rating must be an integer between 1 and 5')])
+
+
+class Opportunities(models.Model):
+    saved_opp_id = models.AutoField(primary_key=True)
+    user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    title = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=False, null=False)
+    opportunity_date = models.DateField(blank=False, null=False)
+    deadline = models.DateField(blank=False, null=False)
+
+class Events(models.Model):
+    event_id = models.AutoField(primary_key=True)
+    title = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=False, null=False)
+    posted_date = models.DateField(blank=False, null=False)
+    location = models.CharField(max_length=255, blank=False, null=False)  
+    deadline = models.DateField(blank=False, null=False)
+
+
+class EventRegistration(models.Model):
+    registration_id = models.AutoField(primary_key=True)
+    event_id = models.ForeignKey(Events, on_delete=models.CASCADE)
+    user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    registration_date = models.DateField(auto_now_add=True)
+    date = models.DateField(auto_now_add=True)
+    payment_status = models.CharField(max_length=20, choices=[('paid', 'Paid'), ('unpaid', 'Unpaid')], default='unpaid')
+
+class EventRegistration(models.Model):
+    registration_id = models.AutoField(primary_key=True)
+    user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    date = models.DateField(blank=False, null=False)
+    max_capacity = models.PositiveIntegerField(blank=False, null=False)
+    location = models.CharField(max_length=255, blank=False, null=False)
+    registration_fee = models.DecimalField(max_digits=10, decimal_places=2, blank=False, null=False)
+
+class NewsPosts(models.Model):
+    news_id = models.AutoField(primary_key=True)
+    title = models.CharField(max_length=100, unique=True)
+    content = models.TextField(blank=False, null=False)
+    publication_date = models.DateField(auto_now_add=True)
+    author_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+
+class Communications(models.Model):
+    comm_id = models.AutoField(primary_key=True)
+    recipient_list = models.TextField(blank=False, null=False)
+    subject = models.CharField(max_length=100, blank=False, null=False)
+    body = models.TextField(blank=False, null=False)
+    sent_date = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=20, choices=[('sent', 'Sent'), ('failed', 'Failed')], default='sent')
+
+
+class Resources(models.Model):
+    resource_id = models.AutoField(primary_key=True)
+    title = models.CharField(max_length=100, unique=True)
+    upload_date = models.DateField(auto_now_add=True)
+    type = models.CharField(max_length=50, blank=False, null=False)
+    url = models.URLField(blank=True, null=True)
+    uploaded_by = models.ForeignKey(Users, on_delete=models.CASCADE)
+
+
+class AuditLogs(models.Model):
+    log_id = models.AutoField(primary_key=True)
+    user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    action = models.CharField(max_length=255, blank=False, null=False)
+    timestamp = models.DateTimeField(auto_now_add=True)   
+    ip_address = models.GenericIPAddressField(blank=True, null=True)
+    entity_table = models.CharField(max_length=100, blank=True, null=True) 
