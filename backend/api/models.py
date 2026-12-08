@@ -17,25 +17,68 @@ class Users(AbstractUser):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self):
+        full_name = self.get_full_name()
+        return full_name or self.username or self.email
+
+    class Meta:
+        verbose_name = 'User'
+        verbose_name_plural = 'Users'
+        ordering = ['username']
+
 class Roles(models.Model):
     role_id = models.AutoField(primary_key=True)
     role_name = models.CharField(max_length=50, unique=True)
 
+    def __str__(self):
+        return self.role_name
+
+    class Meta:
+        verbose_name = 'Role'
+        verbose_name_plural = 'Roles'
+        ordering = ['role_name']
+
 class UserRoles(models.Model):
     user_role_id = models.AutoField(primary_key=True)
     user_id = models.ForeignKey(Users, on_delete = models.CASCADE)
+    role_id = models.ForeignKey(Roles, on_delete = models.CASCADE)
     assigned_at = models.DateTimeField(auto_now_add =True)
+
+    class Meta:
+        unique_together = ('user_id', 'role_id')
+        verbose_name = 'User Role'
+        verbose_name_plural = 'User Roles'
+
+    def __str__(self):
+        return f"UserRole: {self.user_id.username} - {self.role_id.role_name}"
 
 class Chapters(models.Model):
     chapter_id = models.AutoField(primary_key=True)
     chapter_name = models.CharField(max_length=100, unique=True)
     region = models.CharField(max_length = 100, unique=True)
 
+    class Meta:
+        verbose_name = 'Chapter'
+        verbose_name_plural = 'Chapters'
+        ordering = ['chapter_name']
+
+    def __str__(self):
+        return self.chapter_name    
+
 class MembershipCategories(models.Model):
     category_id = models.AutoField(primary_key=True)
     category_name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=False, null=False)  
     fee = models.DecimalField(max_digits=10, decimal_places=2, blank=False, null=False)
+
+
+    def __str__(self):
+        return self.category_name
+
+    class Meta:
+        verbose_name = 'Membership Category'
+        verbose_name_plural = 'Membership Categories'
+        ordering = ['category_name']
 
 class Memberships(models.Model):
     membership_id = models.AutoField(primary_key=True)
@@ -49,6 +92,13 @@ class Memberships(models.Model):
     payment_status = models.CharField(max_length=20,
                                       choices=[('paid', 'Paid'), ('unpaid', 'Unpaid')], default='unpaid')
 
+    def __str__(self):
+        return f"Membership: {self.user_id.username} - {self.category_id.category_name}"
+
+    class Meta:
+        verbose_name = 'Membership'
+        verbose_name_plural = 'Memberships'
+        ordering = ['start_date']
 
 class Payments(models.Model):
     payment_id = models.AutoField(primary_key=True)
@@ -61,6 +111,15 @@ class Payments(models.Model):
                               [('successful','Successful'),('failed','Failed'),
                                 ('pending', 'Pending')], default='pending')
     payment_date = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Payment: {self.user_id.username} - {self.amount} - {self.status}"
+    
+
+    class Meta:
+        verbose_name = 'Payment'
+        verbose_name_plural = 'Payments'
+        ordering = ['payment_date'] 
 
 
 class DiscountCodes(models.Model):
@@ -105,6 +164,8 @@ class Opportunities(models.Model):
     description = models.TextField(blank=False, null=False)
     opportunity_date = models.DateField(blank=False, null=False)
     deadline = models.DateField(blank=False, null=False)
+    approved_by = models.CharField(max_length = 20, blank = False, null = False )
+    approval_status = models.CharField(max_length=20, choices=[('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('published', 'Published')], default='pending')
 
 class Events(models.Model):
     event_id = models.AutoField(primary_key=True)
@@ -123,7 +184,7 @@ class EventRegistration(models.Model):
     date = models.DateField(auto_now_add=True)
     payment_status = models.CharField(max_length=20, choices=[('paid', 'Paid'), ('unpaid', 'Unpaid')], default='unpaid')
 
-class EventRegistration(models.Model):
+class EventRegistrationList(models.Model):
     registration_id = models.AutoField(primary_key=True)
     user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
     date = models.DateField(blank=False, null=False)

@@ -42,6 +42,8 @@ INSTALLED_APPS = [
     'api',
 ]
 
+
+
 "corsheaders.middleware.CorsMiddleware",
 
 MIDDLEWARE = [
