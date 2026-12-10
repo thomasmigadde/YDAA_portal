@@ -1,105 +1,96 @@
-from django.shortcuts import render
-from django.contrib.auth import login
+from functools import wraps
+
+from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
-from django.http import JsonResponse, HttpResponse, HttpResponseBadRequest, HttpRequest, HttpResponseForbidden
-from django.shortcuts import get_object_or_404 ,redirect,render
+from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
 from .models import (
     Users,
     Roles,
     UserRoles,
-    Chapters,
     Events,
-    EventRegistrationList,
     EventRegistration,
     NewsPosts,
-    Communications,
     Payments,
     Resources,
     Opportunities,
     AuditLogs,
-    ApplicationReviews,
     ProgrammeApplications,
-    Programmes,
     DiscountCodes,
     Memberships,
-    MembershipCategories,
 )
 
 
-# Create your views here.
-def require_roles(*required_roles):
+def user_has_role(user, *role_names: str) -> bool:
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    if not isinstance(user, Users):
+        return False
+    return UserRoles.objects.filter(
+        user_id=user,
+        role_id__role_name__in=role_names,
+    ).exists()
+
+
+def _require_app_user(request: HttpRequest) -> Users:
+    if not isinstance(request.user, Users):
+        raise PermissionDenied(
+            "This view requires an account using the configured application user model."
+        )
+    return request.user
+
+
+def require_roles(*required_roles: str):
     def decorator(view_func):
-        def _wrapped_view(request, *args, **kwargs):
-            if not request.user.is_authenticated:
-                return redirect("login")  # Redirect to login page if user is not authenticated
-            user_roles = UserRoles.objects.filter(user=request.user).values_list('role__code', flat=True)
-            if not any(role in user_roles for role in required_roles):
-                return HttpResponseForbidden('You are not allowed to access this page')  # Raise permission denied if user doesn't have required roles
+        @login_required
+        @wraps(view_func)
+        def _wrapped_view(request: HttpRequest, *args, **kwargs):
+            if not user_has_role(request.user, *required_roles):
+                raise PermissionDenied
             return view_func(request, *args, **kwargs)
+
         return _wrapped_view
+
     return decorator
 
 
-def user_has_role(User, *UserRoles: str) -> bool:
-    if not User.is_authenticated:
-        return False
-    if User.is_superuser:
-        return True
-    return Users.Roles.filter(code__in = UserRoles).exists()
-
-def user_has_permission(User, permission: str) -> bool:
-    if not User.is_authenticated:
-        return False
-    if User.is_superuser:
-        return True
-    return Users.Roles.filter(permissions__code = permission).exists()    
-
-
-def user_has_chapter(User, chapter_id: int) -> bool:
-    if not User.is_authenticated:
-        return False
-    if User.is_superuser:
-        return True
-    return Users.Chapters.filter(id = chapter_id).exists()
-
-def user_has_membership_category(User, membership_category_id: int) -> bool:
-    if not User.is_authenticated:
-        return False
-    if User.is_superuser:
-        return True
-    return Users.MembershipCategories.filter(id = membership_category_id).exists()
-
 @login_required
 def dashboard(request: HttpRequest) -> HttpResponse:
-    now = timezone.now()
-
+    user = _require_app_user(request)
+    today = timezone.localdate()
     latest_memberships = (
-        
         Memberships.objects.filter(
-            Q(start_date__lte=now) & Q(end_date__gte=now)
+            user_id=user,
+            start_date__lte=today,
+            end_date__gte=today,
+            status="active",
         )
-        .select_related("user", "membership_category")
+        .select_related("category_id")
         .order_by("-start_date")[:5]
     )
-    pinned_news_posts = NewsPosts.objects.filter(is_pinned=True).order_by("-created_at")[:5]
+    latest_news_posts = NewsPosts.objects.order_by("-publication_date")[:5]
     my_opportunities = Opportunities.objects.filter(
-        Q(start_date__lte=now) & Q(end_date__gte=now) & Q(user=request.user))
+        user_id=user,
+        opportunity_date__lte=today,
+        deadline__gte=today,
+        approval_status="published",
+    )
     context = {
         "latest_memberships": latest_memberships,
-        "pinned_news_posts": pinned_news_posts,
+        "pinned_news_posts": latest_news_posts,
         "my_opportunities": my_opportunities,
     }
     return render(request, "dashboard.html", context)
 
 @login_required
 def user_profile(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    memberships = Memberships.objects.filter(user=user).select_related("membership_category", "chapter")
-    user_roles = UserRoles.objects.filter(user=user).select_related("role", "chapter", "membership_category")
+    user = _require_app_user(request)
+    memberships = Memberships.objects.filter(user_id=user).select_related("category_id")
+    user_roles = UserRoles.objects.filter(user_id=user).select_related("role_id")
     context = {
         "user": user,
         "memberships": memberships,
@@ -109,8 +100,8 @@ def user_profile(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_roles(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    user_roles = UserRoles.objects.filter(user=user).select_related("role", "chapter", "membership_category")
+    user = _require_app_user(request)
+    user_roles = UserRoles.objects.filter(user_id=user).select_related("role_id")
     context = {
         "user": user,
         "user_roles": user_roles,
@@ -119,8 +110,8 @@ def user_roles(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_memberships(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    memberships = Memberships.objects.filter(user=user).select_related("membership_category", "chapter")
+    user = _require_app_user(request)
+    memberships = Memberships.objects.filter(user_id=user).select_related("category_id")
     context = {
         "user": user,
         "memberships": memberships,
@@ -129,20 +120,18 @@ def user_memberships(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
-def user_communications(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    communications = Communications.objects.filter(user=user).select_related("event", "news_post")
-    context = {
-        "user": user,
-        "communications": communications,
-    }
-    return render(request, "user_communications.html", context)
+def user_communications(_request: HttpRequest) -> HttpResponse:
+    return HttpResponse(
+        "Communications cannot be scoped to a user until recipient relationships "
+        "are represented in the data model.",
+        status=501,
+    )
 
 
 @login_required
 def user_resources(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    resources = Resources.objects.filter(user=user).select_related("opportunity", "news_post")
+    user = _require_app_user(request)
+    resources = Resources.objects.filter(uploaded_by=user)
     context = {
         "user": user,
         "resources": resources,
@@ -151,8 +140,8 @@ def user_resources(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_news_posts(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    news_posts = NewsPosts.objects.filter(user=user).select_related("chapter")
+    user = _require_app_user(request)
+    news_posts = NewsPosts.objects.filter(author_id=user).order_by("-publication_date")
     context = {
         "user": user,
         "news_posts": news_posts,
@@ -161,18 +150,19 @@ def user_news_posts(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_events(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    events = Events.objects.filter(user=user).select_related("chapter")
+    events = Events.objects.filter(deadline__gte=timezone.localdate()).order_by("posted_date")
     context = {
-        "user": user,
+        "user": request.user,
         "events": events,
     }
-    return render(request, "user_events.html", context) 
+    return render(request, "user_events.html", context)
 
 @login_required
 def user_event_registrations(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    event_registrations = EventRegistration.objects.filter(user=user).select_related("event")
+    user = _require_app_user(request)
+    event_registrations = EventRegistration.objects.filter(
+        user_id=user
+    ).select_related("event_id")
     context = {
         "user": user,
         "event_registrations": event_registrations,
@@ -182,8 +172,8 @@ def user_event_registrations(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_audit_logs(request: HttpRequest) -> HttpResponse:  
-    user = request.user
-    audit_logs = AuditLogs.objects.filter(user=user).select_related("action", "content_type")
+    user = _require_app_user(request)
+    audit_logs = AuditLogs.objects.filter(user_id=user).order_by("-timestamp")
     context = {
         "user": user,
         "audit_logs": audit_logs,
@@ -192,8 +182,10 @@ def user_audit_logs(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_programme_applications(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    programme_applications = ProgrammeApplications.objects.filter(user=user).select_related("programme", "application_review")
+    user = _require_app_user(request)
+    programme_applications = ProgrammeApplications.objects.filter(
+        user_id=user
+    ).select_related("programme_id")
     context = {
         "user": user,
         "programme_applications": programme_applications,
@@ -202,10 +194,14 @@ def user_programme_applications(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_discount_codes(request: HttpRequest) -> HttpResponse:
-    user = request.user
-    discount_codes = DiscountCodes.objects.filter(user=user).select_related("membership_category", "chapter")
+    today = timezone.localdate()
+    discount_codes = DiscountCodes.objects.filter(
+        is_active=True,
+        valid_from__lte=today,
+        valid_until__gte=today,
+    )
     context = {
-        "user": user,
+        "user": request.user,
         "discount_codes": discount_codes,
     }
     return render(request, "user_discount_codes.html", context)
@@ -228,31 +224,34 @@ def manage_roles(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_opportunities(request: HttpRequest) -> HttpResponse:
+    user = _require_app_user(request)
     today = timezone.localdate()
 
     opportunities = Opportunities.objects.filter(
-        user_id=request.user,
+        user_id=user,
         opportunity_date__lte=today,
         deadline__gte=today,
+        approval_status="published",
     )
 
     return render(
         request,
         "user_opportunities.html",
-        {"user": request.user, "opportunities": opportunities},
+        {"user": user, "opportunities": opportunities},
     )
 
 
 @login_required
 def user_payments(request: HttpRequest) -> HttpResponse:
+    user = _require_app_user(request)
     payments = Payments.objects.filter(
-        user_id=request.user,
+        user_id=user,
     ).select_related("membership_id")
 
     return render(
         request,
         "user_payments.html",
-        {"user": request.user, "payments": payments},
+        {"user": user, "payments": payments},
     )
     
                        
