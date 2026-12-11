@@ -5,6 +5,11 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework import status
+from .serializers import SignupSerializer
 
 from .models import (
     Users,
@@ -254,4 +259,13 @@ def user_payments(request: HttpRequest) -> HttpResponse:
         {"user": user, "payments": payments},
     )
     
-                       
+
+@api_view(['POST'])
+@permission_classes([AllowAny])   
+def signup(request):
+    serializer = SignupSerializer(data = request.data)
+    if serializer.is_valid():
+        serializer.save()
+        return Response(serializer.data, status = status.HTTP_201_CREATED)
+    return Response(serializer.errors, status = status.HTTP_400_BAD_REQUEST)  
+                      

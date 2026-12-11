@@ -1,4 +1,4 @@
-import './App.css'
+import '../CSS/dashboard.css'
 
 const events = [
   {
