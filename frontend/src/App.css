@@ -136,7 +136,8 @@
   text-decoration: underline;
 }
 
-.header-actions {
+.header-actions 
+{
   gap: 9px;
   flex: 0 0 auto;
 }

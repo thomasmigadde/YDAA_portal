@@ -16,10 +16,17 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from api.views import (
+    dashboard,
+    signup,
+    user_profile,
+    user_roles,
+    )
 
 from api import views
 
 urlpatterns = [
+    path("api/signup/", signup, name="signup"),
     path("admin/", admin.site.urls),
     path("", views.dashboard, name="dashboard"),
     path("profile/", views.user_profile, name="user_profile"),
