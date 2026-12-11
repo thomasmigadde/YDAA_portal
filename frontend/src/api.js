@@ -1,13 +1,13 @@
 
 
-const API_URL = 'http://localhost:8000'
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 
 async function request(path, options = {}){
     const response = await fetch(`${API_URL}${path}`,{
         ...options,
         headers:{
-            ...(options.body ? {'Content-Type': 'apllication/json'}),
+            ...(options.body ? {'Content-Type': 'application/json'} : {}),
             ...options.headers,
         },
     })
@@ -34,7 +34,7 @@ async function request(path, options = {}){
 
 export const api = {
     get(path){
-        return response(path)
+        return request(path)
     },
     post(path, body){
         return request(path,{
