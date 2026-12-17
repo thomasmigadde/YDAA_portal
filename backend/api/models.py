@@ -16,6 +16,22 @@ class Users(AbstractUser):
     address = models.CharField(max_length = 255, blank=False, null=False)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    country = models.CharField(max_length=100, blank=True)
+    institution = models.CharField(max_length=255, blank=True)
+    chapter = models.ForeignKey(
+        'Chapters',
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='members',
+    )
+    bio = models.TextField(blank=True)
+    interests = models.TextField(blank=True)
+    photo = models.ImageField(upload_to='profile-photos/', blank=True, null=True)
+    cv = models.FileField(upload_to='member-cvs/', blank=True, null=True)
+    member_id = models.CharField(max_length=30, unique=True, blank=True, null=True)
+    alumni = models.BooleanField(default=False)
+    fellow = models.BooleanField(default=False)
 
     def __str__(self):
         full_name = self.get_full_name()
@@ -224,3 +240,33 @@ class AuditLogs(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)   
     ip_address = models.GenericIPAddressField(blank=True, null=True)
     entity_table = models.CharField(max_length=100, blank=True, null=True) 
+
+
+class MembershipApplications(models.Model):
+    application_id = models.AutoField(primary_key=True)
+    user_id = models.ForeignKey(
+        Users,
+        on_delete=models.CASCADE,
+        related_name='membership_applications',
+    )
+    category_id = models.ForeignKey(
+        MembershipCategories,
+        on_delete=models.PROTECT,
+    )
+    chapter_id = models.ForeignKey(
+        Chapters,
+        on_delete=models.PROTECT,
+    )
+    status = models.CharField(
+        max_length=30,
+        choices=[
+            ('submitted', 'Submitted'),
+            ('approved', 'Approved'),
+            ('rejected', 'Rejected'),
+            ('more_information', 'More information required'),
+        ],
+        default='submitted',
+    )
+    reviewer_notes = models.TextField(blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(blank=True, null=True)

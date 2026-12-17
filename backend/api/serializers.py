@@ -102,14 +102,28 @@ class ProgrammeApplicationSerializer(serializers.ModelSerializer):
 class DiscountCodeSerializer(serializers.ModelSerializer):
     class Meta:
         model = DiscountCodes
-        fields = ('id', 'code', 'discount_percentage', 'expiry_date')
-        read_only_fields = ('id', 'code', 'discount_percentage', 'expiry_date')
+        fields = ('code_id',
+                  'code_string',
+                'code',
+                'discount_percent',
+                'valid_form',
+                'valid_until',
+                'is_active')
+        read_only_fields = ('code_id', )
 
 class MembershipSerializer(serializers.ModelSerializer):
+
     class Meta:
         model = Memberships
-        fields = ('id', 'user_id', 'membership_type', 'start_date', 'end_date')
-        read_only_fields = ('id', 'user_id', 'membership_type', 'start_date', 'end_date')
+        fields = (
+            'membership_id',
+            'user_id',
+            'category_id',
+            'status',
+            'start_date',
+            'end_date',
+            'payment_status')
+        read_only_fields = ('membership_id',)
 
 class SignupSerializer(serializers.ModelSerializer):
     password_confirm = serializers.CharField(write_only=True)
