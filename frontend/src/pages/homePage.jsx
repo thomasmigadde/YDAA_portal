@@ -1,10 +1,18 @@
 import PublicHeader from '../components/layout/publicLayout'
 import SiteFooter from '../components/layout/siteFooter'
 
+import {useNavigation} from './useNavigation.jsx';
+import PortalHeader from '../components/layout/portalHeader';
+
+
+
 export default function HomePage() {
+
+  const {register} = useNavigation()
+ 
   return (
     <div className="public-site">
-      <PublicHeader />
+      
 
       <main>
         <section className="hero">
@@ -16,16 +24,17 @@ export default function HomePage() {
               African leaders.
             </p>
             <div className="hero-actions">
-              <a className="button button-gold" href="/membership">
+              <button className="button button-gold"  onClick = {register} >
                 Become a member
-              </a>
-              <a className="button button-outline" href="/portal">
+              </button>
+              <button className="button button-outline" onClick = {register}>
                 Member sign in
-              </a>
+              </button>
             </div>
           </div>
         </section>
       </main>
+     
 
       <SiteFooter />
     </div>

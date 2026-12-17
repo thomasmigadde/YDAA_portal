@@ -19,6 +19,7 @@ from django.urls import path
 from api.views import (
     dashboard,
     signup,
+    login_view,
     user_profile,
     user_roles,
     )
@@ -27,6 +28,7 @@ from api import views
 
 urlpatterns = [
     path("api/signup/", signup, name="signup"),
+    path("api/login",login_view, name ="login"),
     path("admin/", admin.site.urls),
     path("", views.dashboard, name="dashboard"),
     path("profile/", views.user_profile, name="user_profile"),

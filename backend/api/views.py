@@ -1,4 +1,5 @@
 from functools import wraps
+from django.contrib.auth import authenticate, login 
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
@@ -261,7 +262,33 @@ def user_payments(request: HttpRequest) -> HttpResponse:
     
 
 @api_view(['POST'])
-@permission_classes([AllowAny])   
+@permission_classes([AllowAny]) 
+def login_view(request):
+    username = request.data.get("username")
+    password = request.data.get("password")
+
+    user = authenticate(
+        request,
+        username = username,
+        password = password,
+    )  
+    if user is None:
+        return Response(
+            {"detail": "Invalid username or password"},
+            status = status.HTTP_401_UNAUTHORIZED,
+        )
+    login(request, user)
+    return Response({
+        "id": user.id,
+        "username":user.username,
+        "email":user.email,
+        "first_name":user.first_name,
+        "last_name":user.last_name,
+
+    },
+    status = status.HTTP_200_OK,
+    )
+
 def signup(request):
     serializer = SignupSerializer(data = request.data)
     if serializer.is_valid():
