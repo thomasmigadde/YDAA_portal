@@ -11,6 +11,7 @@ from .models import (
     EventRegistrationList,
     Events,
     MembershipCategories,
+    MembershipApplications,
     Memberships,
     NewsPosts,
     Opportunities,
@@ -60,6 +61,28 @@ class ProgrammeApplicationsAdmin(admin.ModelAdmin):
 
 
 admin.site.register(ProgrammeApplications, ProgrammeApplicationsAdmin)
+
+
+@admin.register(MembershipApplications)
+class MembershipApplicationsAdmin(admin.ModelAdmin):
+    list_display = (
+        "application_id",
+        "user_id",
+        "category_id",
+        "chapter_id",
+        "status",
+        "submitted_at",
+        "reviewed_at",
+    )
+    list_filter = ("status", "category_id", "chapter_id", "submitted_at")
+    search_fields = (
+        "user_id__username",
+        "user_id__email",
+        "user_id__first_name",
+        "user_id__last_name",
+    )
+    readonly_fields = ("submitted_at",)
+    autocomplete_fields = ("user_id", "category_id", "chapter_id")
 
 
 @admin.action(description="Approve and publish selected opportunities")

@@ -1,16 +1,32 @@
 from functools import wraps
-from django.contrib.auth import authenticate, login 
+from datetime import timedelta
+from django.contrib.auth import authenticate, login, logout
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
+from django.db.models import Sum
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.middleware.csrf import get_token
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
-from .serializers import SignupSerializer
+from .serializers import (
+    CurrentUserSerializer,
+    ChapterSerializer,
+    AdminMembershipApplicationSerializer,
+    MembershipApplicationSerializer,
+    MembershipCategorySerializer,
+    PublicEventSerializer,
+    PublicNewsSerializer,
+    PublicOpportunitySerializer,
+    PublicProgrammeSerializer,
+    ProgrammeApplicationSerializer,
+    SignupSerializer,
+)
 
 from .models import (
     Users,
@@ -26,6 +42,10 @@ from .models import (
     ProgrammeApplications,
     DiscountCodes,
     Memberships,
+    MembershipCategories,
+    MembershipApplications,
+    Chapters,
+    Programmes,
 )
 
 
@@ -262,37 +282,319 @@ def user_payments(request: HttpRequest) -> HttpResponse:
     
 
 @api_view(['POST'])
-@permission_classes([AllowAny]) 
+@permission_classes([AllowAny])
 def login_view(request):
     username = request.data.get("username")
     password = request.data.get("password")
 
+    if not isinstance(username, str) or not username.strip() or not isinstance(password, str) or not password:
+        return Response(
+            {"detail": "Username and password are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     user = authenticate(
         request,
-        username = username,
-        password = password,
-    )  
+        username=username.strip(),
+        password=password,
+    )
     if user is None:
         return Response(
             {"detail": "Invalid username or password"},
-            status = status.HTTP_401_UNAUTHORIZED,
+            status=status.HTTP_401_UNAUTHORIZED,
         )
     login(request, user)
     return Response({
         "id": user.id,
-        "username":user.username,
-        "email":user.email,
-        "first_name":user.first_name,
-        "last_name":user.last_name,
-
+        "username": user.username,
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
     },
-    status = status.HTTP_200_OK,
+    status=status.HTTP_200_OK,
     )
 
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
 def signup(request):
-    serializer = SignupSerializer(data = request.data)
-    if serializer.is_valid():
+    serializer = SignupSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    user = serializer.save()
+    signed_in_user = authenticate(
+        request,
+        username=user.username,
+        password=request.data.get("password"),
+    )
+
+    if signed_in_user is None:
+        return Response(
+            {"detail": "Automatic login failed"},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    login(request, signed_in_user)
+    return Response({
+        "id": signed_in_user.id,
+        "username": signed_in_user.username,
+        "email": signed_in_user.email,
+        "first_name": signed_in_user.first_name,
+        "last_name": signed_in_user.last_name,
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+@ensure_csrf_cookie
+def csrf_token(request):
+    return Response({"csrfToken": get_token(request)})
+
+
+@api_view(['GET', 'PATCH'])
+@permission_classes([IsAuthenticated])
+def current_user(request):
+    user = _require_app_user(request)
+    if request.method == 'PATCH':
+        serializer = CurrentUserSerializer(user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(serializer.data, status = status.HTTP_201_CREATED)
-    return Response(serializer.errors, status = status.HTTP_400_BAD_REQUEST)  
+    else:
+        serializer = CurrentUserSerializer(user)
+
+    today = timezone.localdate()
+    membership = (
+        Memberships.objects.filter(
+            user_id=user,
+            status='active',
+            start_date__lte=today,
+            end_date__gte=today,
+        )
+        .select_related('category_id')
+        .order_by('-start_date')
+        .first()
+    )
+    return Response({
+        "user": serializer.data,
+        "roles": list(
+            UserRoles.objects.filter(user_id=user)
+            .select_related('role_id')
+            .values_list('role_id__role_name', flat=True)
+        ),
+        "membership": {
+            "category": membership.category_id.category_name,
+            "start_date": membership.start_date,
+            "end_date": membership.end_date,
+            "payment_status": membership.payment_status,
+        } if membership else None,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def logout_view(request):
+    logout(request)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_events(request):
+    events = Events.objects.filter(deadline__gte=timezone.localdate()).order_by('posted_date')
+    return Response(PublicEventSerializer(events, many=True).data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_opportunities(request):
+    today = timezone.localdate()
+    opportunities = Opportunities.objects.filter(
+        opportunity_date__lte=today,
+        deadline__gte=today,
+        approval_status='published',
+    ).order_by('deadline')
+    return Response(PublicOpportunitySerializer(opportunities, many=True).data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_news(request):
+    news_posts = NewsPosts.objects.order_by('-publication_date')[:10]
+    return Response(PublicNewsSerializer(news_posts, many=True).data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def membership_categories(request):
+    categories = MembershipCategories.objects.all()
+    return Response(MembershipCategorySerializer(categories, many=True).data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_chapters(request):
+    chapters = Chapters.objects.all()
+    return Response(ChapterSerializer(chapters, many=True).data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def user_membership_applications(request):
+    user = _require_app_user(request)
+    if request.method == 'POST':
+        serializer = MembershipApplicationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        has_open_application = MembershipApplications.objects.filter(
+            user_id=user,
+            status__in=('submitted', 'approved', 'more_information'),
+        ).exists()
+        if has_open_application:
+            return Response(
+                {"detail": "You already have an active membership application."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        application = serializer.save(user_id=user)
+        return Response(
+            MembershipApplicationSerializer(application).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    applications = MembershipApplications.objects.filter(
+        user_id=user,
+    ).select_related('category_id', 'chapter_id').order_by('-submitted_at')
+    return Response(MembershipApplicationSerializer(applications, many=True).data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_programmes(request):
+    programmes = Programmes.objects.filter(
+        end_date__gte=timezone.localdate(),
+    ).order_by('start_date')
+    return Response(PublicProgrammeSerializer(programmes, many=True).data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def user_programme_applications(request):
+    user = _require_app_user(request)
+    if request.method == 'POST':
+        serializer = ProgrammeApplicationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        programme = get_object_or_404(
+            Programmes,
+            programme_id=serializer.validated_data['programme_id'].programme_id,
+            end_date__gte=timezone.localdate(),
+        )
+        if ProgrammeApplications.objects.filter(user_id=user, programme_id=programme).exists():
+            return Response(
+                {"detail": "You have already applied to this programme."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        application = serializer.save(user_id=user, programme_id=programme)
+        return Response(
+            ProgrammeApplicationSerializer(application).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    applications = ProgrammeApplications.objects.filter(
+        user_id=user,
+    ).select_related('programme_id').order_by('-application_date')
+    return Response(ProgrammeApplicationSerializer(applications, many=True).data)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def admin_membership_applications(request):
+    if not user_has_role(request.user, 'admin', 'manager'):
+        raise PermissionDenied
+
+    today = timezone.localdate()
+    applications = MembershipApplications.objects.select_related(
+        'user_id',
+        'category_id',
+        'chapter_id',
+    ).order_by('-submitted_at')
+    pending_count = applications.filter(
+        status__in=('submitted', 'more_information'),
+    ).count()
+    active_members = Memberships.objects.filter(
+        status='active',
+        start_date__lte=today,
+        end_date__gte=today,
+    ).values('user_id').distinct().count()
+    renewals_due = Memberships.objects.filter(
+        status='active',
+        end_date__gte=today,
+        end_date__lte=today + timedelta(days=30),
+    ).count()
+    revenue = Payments.objects.filter(
+        status='successful',
+        payment_date__year=today.year,
+    ).aggregate(total=Sum('amount'))['total'] or 0
+
+    return Response({
+        'summary': {
+            'active_members': active_members,
+            'pending_applications': pending_count,
+            'renewals_due': renewals_due,
+            'revenue_this_year': revenue,
+        },
+        'applications': AdminMembershipApplicationSerializer(
+            applications.filter(status__in=('submitted', 'more_information')),
+            many=True,
+        ).data,
+    })
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def review_membership_application(request, application_id):
+    if not user_has_role(request.user, 'admin', 'manager'):
+        raise PermissionDenied
+
+    application = get_object_or_404(
+        MembershipApplications,
+        application_id=application_id,
+    )
+    serializer = AdminMembershipApplicationSerializer(
+        application,
+        data=request.data,
+        partial=True,
+    )
+    serializer.is_valid(raise_exception=True)
+    updated_application = serializer.save(reviewed_at=timezone.now())
+    AuditLogs.objects.create(
+        user_id=request.user,
+        action=(
+            f"Membership application {application_id} status changed to "
+            f"{updated_application.status}"
+        ),
+        entity_table='MembershipApplications',
+    )
+    return Response(AdminMembershipApplicationSerializer(updated_application).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def register_for_event(request, event_id):
+    user = _require_app_user(request)
+    event = get_object_or_404(
+        Events,
+        event_id=event_id,
+        deadline__gte=timezone.localdate(),
+    )
+    registration, created = EventRegistration.objects.get_or_create(
+        user_id=user,
+        event_id=event,
+    )
+    return Response(
+        {
+            "registration_id": registration.registration_id,
+            "event_id": event.event_id,
+            "payment_status": registration.payment_status,
+        },
+        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+    )
                       
