@@ -17,18 +17,50 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path
 from api.views import (
+    current_user,
+    csrf_token,
     dashboard,
-    signup,
     login_view,
+    logout_view,
+    public_chapters,
+    membership_categories,
+    public_events,
+    public_news,
+    public_opportunities,
+    public_programmes,
+    register_for_event,
+    admin_membership_applications,
+    review_membership_application,
+    signup,
+    user_membership_applications,
+    user_programme_applications,
     user_profile,
     user_roles,
-    )
+)
 
 from api import views
 
 urlpatterns = [
     path("api/signup/", signup, name="signup"),
-    path("api/login",login_view, name ="login"),
+    path("api/login/", login_view, name="login"),
+    path("api/logout/", logout_view, name="logout"),
+    path("api/csrf/", csrf_token, name="csrf"),
+    path("api/me/", current_user, name="current_user"),
+    path("api/events/", public_events, name="public_events"),
+    path("api/events/<int:event_id>/register/", register_for_event, name="register_for_event"),
+    path("api/opportunities/", public_opportunities, name="public_opportunities"),
+    path("api/programmes/", public_programmes, name="public_programmes"),
+    path("api/news/", public_news, name="public_news"),
+    path("api/membership-categories/", membership_categories, name="membership_categories"),
+    path("api/chapters/", public_chapters, name="public_chapters"),
+    path("api/membership-applications/", user_membership_applications, name="membership_applications"),
+    path("api/programme-applications/", user_programme_applications, name="programme_applications"),
+    path("api/admin/membership-applications/", admin_membership_applications, name="admin_membership_applications"),
+    path(
+        "api/admin/membership-applications/<int:application_id>/",
+        review_membership_application,
+        name="review_membership_application",
+    ),
     path("admin/", admin.site.urls),
     path("", views.dashboard, name="dashboard"),
     path("profile/", views.user_profile, name="user_profile"),
