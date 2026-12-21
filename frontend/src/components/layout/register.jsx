@@ -23,9 +23,13 @@ export default function Register({ mode = 'register' }) {
   const [loading, setLoading] = useState(false)
 
   function updateField(event) {
+    const value = event.target.name === 'phone_number'
+      ? event.target.value.replace(/\D/g, '').slice(0, 9)
+      : event.target.value
+
     setForm({
       ...form,
-      [event.target.name]: event.target.value,
+      [event.target.name]: value,
     })
   }
 
@@ -36,13 +40,19 @@ export default function Register({ mode = 'register' }) {
 
     try {
       if (isLogin) {
-        await api.post('/api/login/', {
+        const account = await api.post('/api/login/', {
           username: form.username,
           password: form.password,
         })
-        navigate(location.state?.from || '/portal')
+        const destination = account.is_admin
+          ? '/admin'
+          : (location.state?.from || '/portal')
+        navigate(destination)
       } else {
-        await api.post('/api/signup/', form)
+        await api.post('/api/signup/', {
+          ...form,
+          phone_number: `+256${form.phone_number}`,
+        })
         navigate(location.state?.from || '/portal', { replace: true })
       }
     } catch (error) {
@@ -92,15 +102,28 @@ export default function Register({ mode = 'register' }) {
               onChange={updateField}
               required
             />
-            <input
-              name="phone_number"
-              type="tel"
-              placeholder="Phone number"
-              autoComplete="tel"
-              value={form.phone_number}
-              onChange={updateField}
-              required
-            />
+            <label className="signup-phone-field" htmlFor="phone_number">
+              Phone number
+              <div className="signup-phone-input">
+                <select aria-label="Country calling code" defaultValue="+256">
+                  <option value="+256">Uganda (+256)</option>
+                </select>
+                <input
+                  id="phone_number"
+                  name="phone_number"
+                  type="tel"
+                  placeholder="7XXXXXXXX"
+                  autoComplete="tel-national"
+                  inputMode="numeric"
+                  pattern="7[0-9]{8}"
+                  title="Enter 9 digits starting with 7."
+                  maxLength={9}
+                  value={form.phone_number}
+                  onChange={updateField}
+                  required
+                />
+              </div>
+            </label>
             <input
               name="address"
               placeholder="Address"

@@ -26,6 +26,11 @@ from .serializers import (
     PublicProgrammeSerializer,
     ProgrammeApplicationSerializer,
     SignupSerializer,
+    EventSerializer,
+    EventRegistrationDetailsSerializer,
+    EventRegistrationSerializer,
+    OpportunitySerializer,
+    OpportunityApplicationSerializer,
 )
 
 from .models import (
@@ -38,6 +43,7 @@ from .models import (
     Payments,
     Resources,
     Opportunities,
+    OpportunityApplications,
     AuditLogs,
     ProgrammeApplications,
     DiscountCodes,
@@ -304,12 +310,21 @@ def login_view(request):
             status=status.HTTP_401_UNAUTHORIZED,
         )
     login(request, user)
+    roles = list(
+        UserRoles.objects.filter(user_id=user)
+        .select_related('role_id')
+        .values_list('role_id__role_name', flat=True)
+    )
+    is_admin = user.is_superuser or 'admin' in roles or 'manager' in roles
     return Response({
         "id": user.id,
         "username": user.username,
         "email": user.email,
         "first_name": user.first_name,
         "last_name": user.last_name,
+        "is_superuser": user.is_superuser,
+        "is_admin": is_admin,
+        "roles": roles,
     },
     status=status.HTTP_200_OK,
     )
@@ -382,6 +397,8 @@ def current_user(request):
             .select_related('role_id')
             .values_list('role_id__role_name', flat=True)
         ),
+        "is_superuser": user.is_superuser,
+        "is_admin": user.is_superuser or user_has_role(user, 'admin', 'manager'),
         "membership": {
             "category": membership.category_id.category_name,
             "start_date": membership.start_date,
@@ -504,6 +521,40 @@ def user_programme_applications(request):
     return Response(ProgrammeApplicationSerializer(applications, many=True).data)
 
 
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def user_opportunity_applications(request):
+    user = _require_app_user(request)
+    if request.method == 'POST':
+        serializer = OpportunityApplicationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        opportunity = get_object_or_404(
+            Opportunities,
+            saved_opp_id=serializer.validated_data['opportunity_id'].saved_opp_id,
+            opportunity_date__lte=timezone.localdate(),
+            deadline__gte=timezone.localdate(),
+            approval_status='published',
+        )
+        if OpportunityApplications.objects.filter(
+            user_id=user,
+            opportunity_id=opportunity,
+        ).exists():
+            return Response(
+                {"detail": "You have already applied for this opportunity."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        application = serializer.save(user_id=user)
+        return Response(
+            OpportunityApplicationSerializer(application).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    applications = OpportunityApplications.objects.filter(
+        user_id=user,
+    ).select_related('opportunity_id').order_by('-application_date')
+    return Response(OpportunityApplicationSerializer(applications, many=True).data)
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def admin_membership_applications(request):
@@ -576,6 +627,98 @@ def review_membership_application(request, application_id):
     return Response(AdminMembershipApplicationSerializer(updated_application).data)
 
 
+def _require_admin(request: HttpRequest) -> Users:
+    if not user_has_role(request.user, 'admin', 'manager'):
+        raise PermissionDenied
+    return request.user
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_programmes(request):
+    _require_admin(request)
+    if request.method == 'POST':
+        serializer = PublicProgrammeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        programme = serializer.save()
+        return Response(PublicProgrammeSerializer(programme).data, status=status.HTTP_201_CREATED)
+    programmes = Programmes.objects.all().order_by('-start_date')
+    return Response(PublicProgrammeSerializer(programmes, many=True).data)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def admin_programme_detail(request, programme_id):
+    _require_admin(request)
+    programme = get_object_or_404(Programmes, programme_id=programme_id)
+    if request.method == 'DELETE':
+        programme.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = PublicProgrammeSerializer(programme, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(PublicProgrammeSerializer(serializer.instance).data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_events(request):
+    _require_admin(request)
+    if request.method == 'POST':
+        serializer = EventSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        event = serializer.save()
+        return Response(EventSerializer(event).data, status=status.HTTP_201_CREATED)
+    events = Events.objects.all().order_by('-posted_date')
+    return Response(EventSerializer(events, many=True).data)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def admin_event_detail(request, event_id):
+    _require_admin(request)
+    event = get_object_or_404(Events, event_id=event_id)
+    if request.method == 'DELETE':
+        event.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = EventSerializer(event, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(EventSerializer(serializer.instance).data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_opportunities(request):
+    user = _require_admin(request)
+    if request.method == 'POST':
+        serializer = OpportunitySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        opportunity = serializer.save(
+            user_id=user,
+            approved_by=user.username,
+        )
+        return Response(OpportunitySerializer(opportunity).data, status=status.HTTP_201_CREATED)
+    opportunities = Opportunities.objects.all().select_related('user_id').order_by('-opportunity_date')
+    return Response(OpportunitySerializer(opportunities, many=True).data)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def admin_opportunity_detail(request, opportunity_id):
+    user = _require_admin(request)
+    opportunity = get_object_or_404(Opportunities, saved_opp_id=opportunity_id)
+    if request.method == 'DELETE':
+        opportunity.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = OpportunitySerializer(opportunity, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    opportunity = serializer.save(
+        approved_by=opportunity.approved_by or user.username,
+    )
+    return Response(OpportunitySerializer(opportunity).data)
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def register_for_event(request, event_id):
@@ -585,16 +728,26 @@ def register_for_event(request, event_id):
         event_id=event_id,
         deadline__gte=timezone.localdate(),
     )
-    registration, created = EventRegistration.objects.get_or_create(
+    serializer = EventRegistrationDetailsSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    details = serializer.validated_data
+    registration = EventRegistration.objects.filter(
         user_id=user,
         event_id=event,
-    )
+    ).order_by('registration_id').first()
+    created = registration is None
+    if created:
+        registration = EventRegistration.objects.create(
+            user_id=user,
+            event_id=event,
+            **details,
+        )
+    else:
+        for field, value in details.items():
+            setattr(registration, field, value)
+        registration.save(update_fields=list(details))
     return Response(
-        {
-            "registration_id": registration.registration_id,
-            "event_id": event.event_id,
-            "payment_status": registration.payment_status,
-        },
+        EventRegistrationSerializer(registration).data,
         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
     )
                       

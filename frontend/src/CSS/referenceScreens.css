@@ -845,6 +845,7 @@
 }
 
 .signup-page-container input,
+.signup-page-container select,
 .rs-portal form input,
 .rs-portal form textarea,
 .rs-membership-page form select {
@@ -854,6 +855,18 @@
   border: 1px solid #bac6d4;
   border-radius: 6px;
   font: inherit;
+}
+
+.signup-phone-field {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.signup-phone-input {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.8fr) minmax(0, 1fr);
+  gap: 8px;
 }
 
 .rs-portal form,
@@ -1969,6 +1982,221 @@
   background: #eaf0f7;
 }
 
+.rs-admin .rs-sidebar button {
+  width: 100%;
+  padding: 9px;
+  border: 0;
+  border-radius: 7px;
+  color: #394b62;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rs-admin .rs-sidebar button.active {
+  color: #17314f;
+  background: #eaf0f7;
+}
+
+.rs-content-manager {
+  margin-bottom: 15px;
+  padding: 16px;
+}
+
+.rs-content-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--admin-line);
+}
+
+.rs-content-form input,
+.rs-content-form textarea,
+.rs-content-form select {
+  width: 100%;
+  min-height: 36px;
+  box-sizing: border-box;
+  border: 1px solid #dfe5ec;
+  border-radius: 7px;
+  background: #fff;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 11px;
+}
+
+.rs-content-form textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.rs-content-form label {
+  color: var(--admin-muted);
+  font-size: 10px;
+}
+
+.rs-content-form label input,
+.rs-content-form label select {
+  display: block;
+  margin-top: 5px;
+}
+
+.rs-content-form button,
+.rs-content-row button {
+  width: fit-content;
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid #dfe5ec;
+  border-radius: 7px;
+  background: #fff;
+  color: #425268;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.rs-content-list {
+  display: grid;
+  gap: 7px;
+}
+
+.rs-content-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 1px solid #edf0f3;
+  border-radius: 8px;
+}
+
+.rs-content-row div {
+  display: grid;
+  gap: 3px;
+}
+
+.rs-content-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.rs-content-row small {
+  color: var(--admin-muted);
+  font-size: 10px;
+}
+
+.rs-event-registration-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.rs-event-registration-form label {
+  display: grid;
+  gap: 6px;
+  color: #394b62;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rs-event-registration-form input,
+.rs-event-registration-form textarea {
+  width: 100%;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid #bac6d4;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.rs-event-registration-form textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+.rs-event-registration-form button {
+  width: fit-content;
+  min-height: 40px;
+  padding: 9px 15px;
+  border: 0;
+  border-radius: 7px;
+  color: #fff;
+  background: #102b49;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rs-event-registration-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.rs-opportunity-application-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.rs-opportunity-application-form label {
+  display: grid;
+  gap: 6px;
+  color: #394b62;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rs-opportunity-application-form textarea {
+  width: 100%;
+  min-height: 100px;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid #bac6d4;
+  border-radius: 6px;
+  font: inherit;
+  resize: vertical;
+}
+
+.rs-opportunity-application-form button {
+  width: fit-content;
+  min-height: 40px;
+  padding: 9px 15px;
+  border: 0;
+  border-radius: 7px;
+  color: #fff;
+  background: #102b49;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rs-opportunity-application-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+@media (max-width: 640px) {
+  .rs-event-registration-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .rs-content-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rs-content-row {
+    align-items: flex-start;
+  }
+}
+
 .rs-admin .rs-admin-main {
   min-width: 0;
   padding: 23px clamp(16px, 2.5vw, 30px) 36px;
@@ -3000,4 +3228,31 @@
   color: #17314f;
   background: transparent;
   font-size: 12px;
+}
+
+.rs-programme-application-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #dfe5ec;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.rs-programme-application-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.rs-programme-application-form textarea {
+  width: 100%;
+  min-height: 100px;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid #bac6d4;
+  border-radius: 6px;
+  font: inherit;
+  resize: vertical;
 }

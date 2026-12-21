@@ -15,6 +15,7 @@ from .models import (
     Memberships,
     NewsPosts,
     Opportunities,
+    OpportunityApplications,
     Payments,
     ProgrammeApplications,
     Programmes,
@@ -61,6 +62,13 @@ class ProgrammeApplicationsAdmin(admin.ModelAdmin):
 
 
 admin.site.register(ProgrammeApplications, ProgrammeApplicationsAdmin)
+
+
+@admin.register(OpportunityApplications)
+class OpportunityApplicationsAdmin(admin.ModelAdmin):
+    list_display = ("application_id", "opportunity_id", "user_id", "application_date", "status")
+    list_filter = ("status", "application_date")
+    search_fields = ("opportunity_id__title", "user_id__username", "user_id__email")
 
 
 @admin.register(MembershipApplications)
@@ -111,9 +119,16 @@ class EventsAdmin(admin.ModelAdmin):
 
 @admin.register(EventRegistration)
 class EventRegistrationAdmin(admin.ModelAdmin):
-    list_display = ("event_id", "user_id", "registration_date", "payment_status")
+    list_display = (
+        "event_id",
+        "attendee_first_name",
+        "attendee_last_name",
+        "attendee_email",
+        "registration_date",
+        "payment_status",
+    )
     list_filter = ("payment_status", "registration_date")
-    search_fields = ("event_id__title", "user_id__username")
+    search_fields = ("event_id__title", "attendee_first_name", "attendee_last_name", "attendee_email")
     autocomplete_fields = ("event_id", "user_id")
 
 
