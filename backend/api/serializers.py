@@ -10,6 +10,7 @@ from .models import (
     Payments,
     Resources,
     Opportunities,
+    OpportunityApplications,
     AuditLogs,
     ProgrammeApplications,
     DiscountCodes,
@@ -160,8 +161,31 @@ class EventSerializer(serializers.ModelSerializer):
 class EventRegistrationSerializer(serializers.ModelSerializer):
     class Meta:
         model = EventRegistration
-        fields = ('registration_id', 'user_id', 'event_id', 'registration_date', 'payment_status')
+        fields = (
+            'registration_id',
+            'user_id',
+            'event_id',
+            'attendee_first_name',
+            'attendee_last_name',
+            'attendee_email',
+            'attendee_phone_number',
+            'organization',
+            'notes',
+            'accessibility_needs',
+            'registration_date',
+            'payment_status',
+        )
         read_only_fields = ('registration_id', 'user_id', 'registration_date', 'payment_status')
+
+
+class EventRegistrationDetailsSerializer(serializers.Serializer):
+    attendee_first_name = serializers.CharField(max_length=30)
+    attendee_last_name = serializers.CharField(max_length=30)
+    attendee_email = serializers.EmailField()
+    attendee_phone_number = serializers.CharField(max_length=30)
+    organization = serializers.CharField(max_length=255, allow_blank=True, required=False)
+    notes = serializers.CharField(allow_blank=True, required=False)
+    accessibility_needs = serializers.CharField(allow_blank=True, required=False)
 
 
 class NewsPostSerializer(serializers.ModelSerializer):
@@ -207,7 +231,25 @@ class OpportunitySerializer(serializers.ModelSerializer):
             'approved_by',
             'approval_status',
         )
-        read_only_fields = ('saved_opp_id', 'user_id', 'approval_status')
+        read_only_fields = ('saved_opp_id', 'user_id', 'approved_by')
+
+
+class OpportunityApplicationSerializer(serializers.ModelSerializer):
+    opportunity_title = serializers.CharField(source='opportunity_id.title', read_only=True)
+
+    class Meta:
+        model = OpportunityApplications
+        fields = (
+            'application_id',
+            'opportunity_id',
+            'opportunity_title',
+            'user_id',
+            'application_date',
+            'status',
+            'notes',
+        )
+        read_only_fields = ('application_id', 'opportunity_title', 'user_id', 'application_date', 'status')
+        validators = []
 
 
 class AuditLogSerializer(serializers.ModelSerializer):

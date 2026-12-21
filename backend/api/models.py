@@ -5,8 +5,8 @@ from django.core.validators import RegexValidator
 
 # Create your models here.
 phone_validator =RegexValidator(
-    regex = r'^\+?256?\d{9}$',
-    message = "Phone number must be entered in the format: '7+++++++++'. Up to 9 digits allowed."
+    regex = r'^\+?2567\d{8}$',
+    message = "Enter a Ugandan mobile number with country code 256 and 9 digits starting with 7."
 )
 class Users(AbstractUser):
     email = models.EmailField(unique=True)
@@ -183,6 +183,32 @@ class Opportunities(models.Model):
     approved_by = models.CharField(max_length = 20, blank = False, null = False )
     approval_status = models.CharField(max_length=20, choices=[('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('published', 'Published')], default='pending')
 
+
+class OpportunityApplications(models.Model):
+    application_id = models.AutoField(primary_key=True)
+    opportunity_id = models.ForeignKey(Opportunities, on_delete=models.CASCADE)
+    user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    application_date = models.DateField(auto_now_add=True)
+    status = models.CharField(
+        max_length=20,
+        choices=[
+            ('pending', 'Pending'),
+            ('approved', 'Approved'),
+            ('rejected', 'Rejected'),
+        ],
+        default='pending',
+    )
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=('opportunity_id', 'user_id'),
+                name='unique_opportunity_application_per_user',
+            ),
+        ]
+
+
 class Events(models.Model):
     event_id = models.AutoField(primary_key=True)
     title = models.CharField(max_length=100, unique=True)
@@ -196,6 +222,13 @@ class EventRegistration(models.Model):
     registration_id = models.AutoField(primary_key=True)
     event_id = models.ForeignKey(Events, on_delete=models.CASCADE)
     user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    attendee_first_name = models.CharField(max_length=30, blank=True)
+    attendee_last_name = models.CharField(max_length=30, blank=True)
+    attendee_email = models.EmailField(blank=True)
+    attendee_phone_number = models.CharField(max_length=30, blank=True)
+    organization = models.CharField(max_length=255, blank=True)
+    notes = models.TextField(blank=True)
+    accessibility_needs = models.TextField(blank=True)
     registration_date = models.DateField(auto_now_add=True)
     date = models.DateField(auto_now_add=True)
     payment_status = models.CharField(max_length=20, choices=[('paid', 'Paid'), ('unpaid', 'Unpaid')], default='unpaid')

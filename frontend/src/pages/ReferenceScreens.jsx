@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api/api'
 import '../CSS/referenceScreens.css'
 
@@ -113,7 +113,7 @@ function PublicFooter() {
   )
 }
 
-function OpportunityCards({ items = [], memberView = false }) {
+function OpportunityCards({ items = [] }) {
   return (
     <div className="rs-card-grid">
       {items.map((item) => (
@@ -123,8 +123,8 @@ function OpportunityCards({ items = [], memberView = false }) {
           <p>{item.description}</p>
           {item.opportunity_date && <p className="rs-opportunity-date">Opportunity date: {item.opportunity_date}</p>}
           <p className="rs-deadline">Deadline: {item.deadline}</p>
-          <Link to={memberView ? '/opportunities' : '/login'}>
-            {memberView ? 'View opportunity' : 'View and apply'}
+          <Link to={`/opportunities/${item.saved_opp_id}/apply`}>
+            View and apply
           </Link>
         </article>
       ))}
@@ -323,26 +323,136 @@ export function OpportunitiesScreen() {
   )
 }
 
+export function OpportunityApplicationScreen() {
+  const { opportunityId } = useParams()
+  const location = useLocation()
+  const opportunities = useApiList('/api/opportunities/')
+  const applications = useApiList('/api/opportunity-applications/')
+  const [account, setAccount] = useState(null)
+  const [accountStatus, setAccountStatus] = useState('loading')
+  const [notes, setNotes] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [application, setApplication] = useState(null)
+  const [error, setError] = useState('')
+  const opportunity = opportunities.items.find(
+    (item) => item.saved_opp_id === Number(opportunityId),
+  )
+  const existingApplication = applications.items.find(
+    (item) => item.opportunity_id === Number(opportunityId),
+  )
+
+  useEffect(() => {
+    let active = true
+    api.get('/api/me/')
+      .then((result) => {
+        if (active) {
+          setAccount(result.user)
+          setAccountStatus('signed-in')
+        }
+      })
+      .catch((requestError) => {
+        if (!active) return
+        if (requestError.message.toLowerCase().includes('credentials')) {
+          setAccountStatus('visitor')
+        } else {
+          setError(requestError.message)
+          setAccountStatus('error')
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function submitApplication(event) {
+    event.preventDefault()
+    setSubmitting(true)
+    setError('')
+    try {
+      const result = await api.post('/api/opportunity-applications/', {
+        opportunity_id: Number(opportunityId),
+        notes,
+      })
+      setApplication(result)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const returnToApplication = { from: location.pathname }
+
+  return (
+    <div className="rs-site">
+      <PublicHeader />
+      <main className="rs-section rs-tinted rs-opportunity-application">
+        <h1>Apply for an opportunity</h1>
+        {opportunities.loading && <p role="status">Loading opportunity...</p>}
+        {opportunities.error && <p role="alert">{opportunities.error}</p>}
+        {!opportunities.loading && !opportunities.error && !opportunity && (
+          <p role="alert">This opportunity is no longer open for applications.</p>
+        )}
+        {opportunity && (
+          <article className="rs-card">
+            <span className="rs-tag">{opportunityCategory(opportunity)}</span>
+            <h2>{opportunity.title}</h2>
+            <p>{opportunity.description}</p>
+            <p>Deadline: {opportunity.deadline}</p>
+          </article>
+        )}
+        {accountStatus === 'loading' && <p role="status">Checking your account...</p>}
+        {accountStatus === 'visitor' && opportunity && (
+          <section className="rs-card">
+            <h2>Sign in to apply</h2>
+            <p>Create an account or sign in first. After that, you will return here to submit your application.</p>
+            <Link to="/login" state={returnToApplication}>Sign in</Link>
+            {' · '}
+            <Link to="/register" state={returnToApplication}>Create an account</Link>
+          </section>
+        )}
+        {accountStatus === 'signed-in' && opportunity && (
+          <section className="rs-card">
+            {existingApplication ? (
+              <p role="status">You have already applied. Current status: {existingApplication.status}.</p>
+            ) : application ? (
+              <p role="status">Your application for {opportunity.title} has been submitted.</p>
+            ) : (
+              <>
+                <h2>Your application</h2>
+                <p>
+                  Applying as {account?.first_name} {account?.last_name} ({account?.email}).
+                </p>
+                <form className="rs-opportunity-application-form" onSubmit={submitApplication}>
+                  <label>
+                    Why are you interested? (optional)
+                    <textarea
+                      value={notes}
+                      onChange={(event) => setNotes(event.target.value)}
+                    />
+                  </label>
+                  <button type="submit" disabled={submitting || applications.loading}>
+                    {submitting ? 'Submitting...' : 'Submit application'}
+                  </button>
+                </form>
+              </>
+            )}
+          </section>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {applications.error && accountStatus === 'signed-in' && (
+          <p role="alert">{applications.error}</p>
+        )}
+      </main>
+      <PublicFooter />
+    </div>
+  )
+}
+
 function EventsAndNews() {
   const events = useApiList('/api/events/')
   const news = useApiList('/api/news/')
-  const [registeredEvents, setRegisteredEvents] = useState([])
-  const [registrationMessage, setRegistrationMessage] = useState('')
-  const [registeringEvent, setRegisteringEvent] = useState(null)
-
-  async function registerForEvent(eventId) {
-    setRegistrationMessage('')
-    setRegisteringEvent(eventId)
-    try {
-      await api.post(`/api/events/${eventId}/register/`, {})
-      setRegisteredEvents((current) => current.includes(eventId) ? current : [...current, eventId])
-      setRegistrationMessage('You are registered for this event.')
-    } catch (error) {
-      setRegistrationMessage(error.message)
-    } finally {
-      setRegisteringEvent(null)
-    }
-  }
+  const navigate = useNavigate()
 
   return (
     <section className="rs-section rs-events-news">
@@ -366,26 +476,15 @@ function EventsAndNews() {
                 <strong>{event.title}</strong>
                 <p>{event.location || 'Location to be announced'}</p>
               </div>
-              {registeredEvents.includes(event.event_id) ? (
-                <span className="rs-status">Registered</span>
-              ) : (
-                <button
-                  type="button"
-                  disabled={registeringEvent === event.event_id}
-                  onClick={() => registerForEvent(event.event_id)}
-                >
-                  {registeringEvent === event.event_id ? 'Registering...' : 'Register'}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => navigate(`/events/${event.event_id}/register`)}
+              >
+                Register
+              </button>
             </article>
           )
         })}
-        {registrationMessage && (
-          <p role="status">
-            {registrationMessage}
-            {registrationMessage.toLowerCase().includes('credentials') && <> <Link to="/login">Sign in</Link></>}
-          </p>
-        )}
       </div>
       <div>
         <h2>Latest news</h2>
@@ -407,6 +506,208 @@ function EventsAndNews() {
         ))}
       </div>
     </section>
+  )
+}
+
+export function EventRegistrationScreen() {
+  const { eventId } = useParams()
+  const location = useLocation()
+  const events = useApiList('/api/events/')
+  const [accountStatus, setAccountStatus] = useState('loading')
+  const [submitting, setSubmitting] = useState(false)
+  const [registered, setRegistered] = useState(false)
+  const [error, setError] = useState('')
+  const [registrationForm, setRegistrationForm] = useState({
+    attendee_first_name: '',
+    attendee_last_name: '',
+    attendee_email: '',
+    attendee_phone_number: '',
+    organization: '',
+    notes: '',
+    accessibility_needs: '',
+  })
+  const event = events.items.find((item) => item.event_id === Number(eventId))
+
+  useEffect(() => {
+    let active = true
+    api.get('/api/me/')
+      .then((account) => {
+        if (!active) return
+        setRegistrationForm((current) => ({
+          ...current,
+          attendee_first_name: account.user.first_name || '',
+          attendee_last_name: account.user.last_name || '',
+          attendee_email: account.user.email || '',
+          attendee_phone_number: account.user.phone_number || '',
+          organization: account.user.institution || '',
+        }))
+        setAccountStatus('signed-in')
+      })
+      .catch((requestError) => {
+        if (!active) return
+        if (requestError.message.toLowerCase().includes('credentials')) {
+          setAccountStatus('visitor')
+        } else {
+          setError(requestError.message)
+          setAccountStatus('error')
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function confirmRegistration(submitEvent) {
+    submitEvent.preventDefault()
+    setSubmitting(true)
+    setError('')
+    try {
+      await api.post(`/api/events/${eventId}/register/`, registrationForm)
+      setRegistered(true)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const returnToEventRegistration = { from: location.pathname }
+
+  return (
+    <div className="rs-site">
+      <PublicHeader />
+      <main className="rs-section rs-tinted rs-event-registration">
+        <h1>Register for an event</h1>
+        {events.loading && <p role="status">Loading event details...</p>}
+        {events.error && <p role="alert">{events.error}</p>}
+        {!events.loading && !events.error && !event && (
+          <p role="alert">This event is unavailable or registration has closed.</p>
+        )}
+        {event && (
+          <article className="rs-card">
+            <h2>{event.title}</h2>
+            <p>{event.description}</p>
+            <p><strong>Location:</strong> {event.location}</p>
+            <p><strong>Registration deadline:</strong> {event.deadline}</p>
+          </article>
+        )}
+
+        {accountStatus === 'loading' && <p role="status">Checking your account...</p>}
+        {accountStatus === 'visitor' && event && (
+          <section className="rs-card">
+            <h2>Your details are needed before you can register</h2>
+            <p>
+              Please sign in or create an account with your name, email, phone number,
+              address, and password. Creating an account will not register you for this event;
+              you will confirm registration on the next step.
+            </p>
+            <Link to="/login" state={returnToEventRegistration}>Sign in</Link>
+            {' · '}
+            <Link to="/register" state={returnToEventRegistration}>Create an account</Link>
+          </section>
+        )}
+        {accountStatus === 'signed-in' && event && !registered && (
+          <section className="rs-card">
+            <h2>Confirm your registration</h2>
+            <p>Check your contact details and provide any additional information before confirming.</p>
+            <form className="rs-event-registration-form" onSubmit={confirmRegistration}>
+              <label>
+                First name
+                <input
+                  required
+                  autoComplete="given-name"
+                  value={registrationForm.attendee_first_name}
+                  onChange={(event) => setRegistrationForm((current) => ({
+                    ...current,
+                    attendee_first_name: event.target.value,
+                  }))}
+                />
+              </label>
+              <label>
+                Last name
+                <input
+                  required
+                  autoComplete="family-name"
+                  value={registrationForm.attendee_last_name}
+                  onChange={(event) => setRegistrationForm((current) => ({
+                    ...current,
+                    attendee_last_name: event.target.value,
+                  }))}
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  required
+                  type="email"
+                  autoComplete="email"
+                  value={registrationForm.attendee_email}
+                  onChange={(event) => setRegistrationForm((current) => ({
+                    ...current,
+                    attendee_email: event.target.value,
+                  }))}
+                />
+              </label>
+              <label>
+                Phone number
+                <input
+                  required
+                  type="tel"
+                  autoComplete="tel"
+                  value={registrationForm.attendee_phone_number}
+                  onChange={(event) => setRegistrationForm((current) => ({
+                    ...current,
+                    attendee_phone_number: event.target.value,
+                  }))}
+                />
+              </label>
+              <label>
+                Organization or affiliation (optional)
+                <input
+                  autoComplete="organization"
+                  value={registrationForm.organization}
+                  onChange={(event) => setRegistrationForm((current) => ({
+                    ...current,
+                    organization: event.target.value,
+                  }))}
+                />
+              </label>
+              <label>
+                Accessibility needs (optional)
+                <textarea
+                  value={registrationForm.accessibility_needs}
+                  onChange={(event) => setRegistrationForm((current) => ({
+                    ...current,
+                    accessibility_needs: event.target.value,
+                  }))}
+                />
+              </label>
+              <label>
+                Other relevant information (optional)
+                <textarea
+                  value={registrationForm.notes}
+                  onChange={(event) => setRegistrationForm((current) => ({
+                    ...current,
+                    notes: event.target.value,
+                  }))}
+                />
+              </label>
+              <button type="submit" disabled={submitting}>
+                {submitting ? 'Submitting...' : 'Confirm registration'}
+              </button>
+            </form>
+          </section>
+        )}
+        {registered && (
+          <p role="status">
+            Your registration for {event?.title} is confirmed.
+            {' '}Confirmation will be associated with {registrationForm.attendee_email}.
+          </p>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </main>
+      <PublicFooter />
+    </div>
   )
 }
 
@@ -619,12 +920,23 @@ export function MemberDashboard({ mobile = false }) {
   const [applyingProgrammeId, setApplyingProgrammeId] = useState(null)
   const [applicationMessage, setApplicationMessage] = useState('')
   const [submittedProgrammeApplications, setSubmittedProgrammeApplications] = useState([])
+  const [selectedProgrammeId, setSelectedPro] = useState(null)
+  const initial = {
+    motivation:'',
+    experience:'',
+    goals:'',
 
+  }
+  const [programmeApplicationForm, setProgrammeApplicationForm] = useState({...initial})
   useEffect(() => {
     let active = true
     api.get('/api/me/')
       .then((result) => {
         if (active) {
+          if (result.is_admin) {
+            navigate('/admin', { replace: true })
+            return
+          }
           setAccount(result)
           setProfileForm({
             first_name: result.user.first_name || '',
@@ -648,7 +960,7 @@ export function MemberDashboard({ mobile = false }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [navigate])
 
   async function signOut() {
     try {
@@ -678,23 +990,49 @@ export function MemberDashboard({ mobile = false }) {
     setProfileForm((current) => ({ ...current, [event.target.name]: event.target.value }))
   }
 
-  async function applyToProgramme(programmeId) {
-    setApplyingProgrammeId(programmeId)
+  function startProgrammeApplication(programmeId){
+    setSelectedProgrammeId(programmeId)
+    setProgrammeApplicationForm({...initial})
     setApplicationMessage('')
-    try {
-      const application = await api.post('/api/programme-applications/', {
-        programme_id: programmeId,
-      })
-      setSubmittedProgrammeApplications((current) => [...current, application])
-      setApplicationMessage('Your programme application has been submitted.')
-    } catch (requestError) {
-      setApplicationMessage(requestError.message)
-    } finally {
-      setApplyingProgrammeId(null)
-    }
   }
 
-  const member = account?.user
+  async function applyToProgramme(e){
+    e.preventDefault()
+
+    const programmeId = selectedProgrammeId
+    if(programmeId === null){
+      setApplicationMessage('Select A programme first')
+      return
+    }
+
+    setApplyingProgrammeId(programmeId)
+    setApplicationMessage('')
+
+    const notes = [
+      `Motivation:\n${programmeApplicationForm.motivation.trim()}`,
+      `Relevant experience or skills:\n${programmeApplicationForm.experience.trim()||'Not found'}`,
+      `Goals:\n${programmeApplicationForm.goals.trim()}`,
+    ].join('\n\n')
+
+    try {
+      const application = await api.post('/api/programme-application/',{
+        programme_id: programmeId,
+        notes,
+      })
+
+      setSubmittedProgrammeApplications((current)=> [...current,application])
+      setApplicationMessage('Your application has been submitted')
+      setSelectedProgrammeId(null)
+
+    }catch(requestError){
+      setApplicationMessage(requestError.message)
+    }finally{
+      setApplyingProgrammeId(null)
+    }
+
+  }
+
+  const member = account?account.user: undefined
   const membership = account?.membership
   const profileFields = [
     member?.first_name,
@@ -943,7 +1281,7 @@ export function MemberDashboard({ mobile = false }) {
                   hasItems={filteredOpportunities.length > 0}
                   empty={searchTerm ? 'No opportunities match your search.' : 'No open opportunities are available right now.'}
                 />
-                <OpportunityCards items={filteredOpportunities.slice(0, 3)} memberView />
+                <OpportunityCards items={filteredOpportunities.slice(0, 3)} />
               </section>
 
               <div className="rs-dashboard-lower-grid">
@@ -964,9 +1302,80 @@ export function MemberDashboard({ mobile = false }) {
                   <ProgrammeCards
                     items={filteredProgrammes.slice(0, 3)}
                     appliedIds={allProgrammeApplications.map((item) => item.programme_id)}
-                    onApply={applyToProgramme}
+                    onApply={startProgrammeApplication}
                     applyingId={applyingProgrammeId}
                   />
+
+                  {selectedProgrammeId !== null && (
+  <form
+    className="rs-programme-application-form"
+    onSubmit={applyToProgramme}
+  >
+    <h3>
+      Apply for {
+        programmes.items.find(
+          (programme) => programme.programme_id === selectedProgrammeId,
+        )?.title || 'this programme'
+      }
+    </h3>
+
+    <label>
+      Why are you interested in this programme?
+      <textarea
+        required
+        maxLength={2000}
+        value={programmeApplicationForm.motivation}
+        onChange={(event) => setProgrammeApplicationForm((current) => ({
+          ...current,
+          motivation: event.target.value,
+        }))}
+      />
+    </label>
+
+    <label>
+      What relevant experience or skills do you have? (optional)
+      <textarea
+        maxLength={2000}
+        value={programmeApplicationForm.experience}
+        onChange={(event) => setProgrammeApplicationForm((current) => ({
+          ...current,
+          experience: event.target.value,
+        }))}
+      />
+    </label>
+
+    <label>
+      What do you hope to achieve?
+      <textarea
+        required
+        maxLength={2000}
+        value={programmeApplicationForm.goals}
+        onChange={(event) => setProgrammeApplicationForm((current) => ({
+          ...current,
+          goals: event.target.value,
+        }))}
+      />
+    </label>
+
+    <button
+      type="submit"
+      disabled={applyingProgrammeId === selectedProgrammeId}
+    >
+      {applyingProgrammeId === selectedProgrammeId
+        ? 'Submitting...'
+        : 'Submit application'}
+    </button>
+
+    <button
+      type="button"
+      onClick={() => setSelectedProgrammeId(null)}
+    >
+      Cancel
+    </button>
+  </form>
+)}
+
+{applicationMessage && <p role="status">{applicationMessage}</p>}
                 </section>
 
                 <section className="rs-dashboard-panel rs-upcoming-events" id="events">
@@ -1057,17 +1466,41 @@ export function MemberDashboard({ mobile = false }) {
 }
 
 export function AdminDashboard() {
+  const navigate = useNavigate()
   const [dashboard, setDashboard] = useState(null)
+  const [account, setAccount] = useState(null)
+  const [activeContent, setActiveContent] = useState('overview')
+  const [programmes, setProgrammes] = useState([])
+  const [events, setEvents] = useState([])
+  const [opportunityItems, setOpportunityItems] = useState([])
+  const [editingContent, setEditingContent] = useState(null)
+  const [contentLoading, setContentLoading] = useState(false)
+  const [programmeForm, setProgrammeForm] = useState({ title: '', description: '', start_date: '', end_date: '' })
+  const [eventForm, setEventForm] = useState({ title: '', description: '', posted_date: '', location: '', deadline: '' })
+  const [opportunityForm, setOpportunityForm] = useState({
+    title: '',
+    description: '',
+    opportunity_date: '',
+    deadline: '',
+    approval_status: 'published',
+  })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [reviewNotes, setReviewNotes] = useState({})
   const [reviewingId, setReviewingId] = useState(null)
   const [selectedChapter, setSelectedChapter] = useState('')
-  const opportunities = useApiList('/api/opportunities/')
+  const publicOpportunities = useApiList('/api/opportunities/')
 
   useEffect(() => {
     let active = true
+    api.get('/api/me/')
+      .then((result) => {
+        if (active) setAccount(result)
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message)
+      })
     api.get('/api/admin/membership-applications/')
       .then((result) => {
         if (active) setDashboard(result)
@@ -1101,6 +1534,106 @@ export function AdminDashboard() {
     } finally {
       setReviewingId(null)
     }
+  }
+
+  async function signOut() {
+    try {
+      await api.post('/api/logout/', {})
+      navigate('/login', { replace: true })
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
+  async function loadContent(type) {
+    setContentLoading(true)
+    setError('')
+    try {
+      const result = await api.get(`/api/admin/${type}/`)
+      if (type === 'programmes') setProgrammes(result)
+      if (type === 'events') setEvents(result)
+      if (type === 'opportunities') setOpportunityItems(result)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setContentLoading(false)
+    }
+  }
+
+  async function createContent(type, form, resetForm) {
+    setError('')
+    setMessage('')
+    try {
+      const editing = editingContent?.type === type
+      const path = `/api/admin/${type}/${editing ? `${editingContent.id}/` : ''}`
+      if (editing) {
+        await api.patch(path, form)
+      } else {
+        await api.post(path, form)
+      }
+      resetForm()
+      setEditingContent(null)
+      await loadContent(type)
+      const label = type === 'opportunities' ? 'Opportunity' : type === 'programmes' ? 'Programme' : 'Event'
+      setMessage(`${label} ${editing ? 'updated' : 'created'} successfully.`)
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
+  async function deleteContent(type, idField, item) {
+    if (!window.confirm(`Delete "${item.title}"?`)) return
+    setError('')
+    setMessage('')
+    try {
+      await api.delete(`/api/admin/${type}/${item[idField]}/`)
+      await loadContent(type)
+      setMessage('Item deleted successfully.')
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
+  function editContent(type, item) {
+    const idFields = {
+      programmes: 'programme_id',
+      events: 'event_id',
+      opportunities: 'saved_opp_id',
+    }
+    setEditingContent({ type, id: item[idFields[type]] })
+    if (type === 'programmes') {
+      setProgrammeForm({
+        title: item.title,
+        description: item.description,
+        start_date: item.start_date,
+        end_date: item.end_date,
+      })
+    } else if (type === 'events') {
+      setEventForm({
+        title: item.title,
+        description: item.description,
+        posted_date: item.posted_date,
+        location: item.location,
+        deadline: item.deadline,
+      })
+    } else {
+      setOpportunityForm({
+        title: item.title,
+        description: item.description,
+        opportunity_date: item.opportunity_date,
+        deadline: item.deadline,
+        approval_status: item.approval_status,
+      })
+    }
+  }
+
+  function cancelEdit() {
+    setEditingContent(null)
+    setProgrammeForm({ title: '', description: '', start_date: '', end_date: '' })
+    setEventForm({ title: '', description: '', posted_date: '', location: '', deadline: '' })
+    setOpportunityForm({
+      title: '', description: '', opportunity_date: '', deadline: '', approval_status: 'published',
+    })
   }
 
   const summary = dashboard?.summary
@@ -1148,41 +1681,63 @@ export function AdminDashboard() {
     <div className="rs-admin">
       <header className="rs-admin-header">
         <a className="rs-brand" href="/admin"><span className="rs-logo">YDAA</span><strong>Admin console</strong></a>
-        <label className="rs-admin-chapter">
-          Chapter
-          <select value={selectedChapter} onChange={(event) => setSelectedChapter(event.target.value)}>
-            <option value="">All chapters</option>
-            {chapterOptions.map((chapterName) => (
-              <option value={chapterName} key={chapterName}>{chapterName}</option>
-            ))}
-          </select>
-        </label>
+        <div className="rs-header-actions">
+          <span>
+            {account?.user?.first_name || account?.user?.username || 'Administrator'}
+          </span>
+          <label className="rs-admin-chapter">
+            Chapter
+            <select value={selectedChapter} onChange={(event) => setSelectedChapter(event.target.value)}>
+              <option value="">All chapters</option>
+              {chapterOptions.map((chapterName) => (
+                <option value={chapterName} key={chapterName}>{chapterName}</option>
+              ))}
+            </select>
+          </label>
+          <button className="rs-sign-out" type="button" onClick={signOut}>Sign out</button>
+        </div>
       </header>
 
       <div className="rs-admin-layout">
         <aside className="rs-sidebar">
           <nav aria-label="Admin navigation">
             {[
-              ['Overview', '#overview'],
-              ['Members', '#members'],
-              ['Programmes and applications', '/programmes'],
-              ['Opportunities', '#open-calls'],
-              ['News and pages', '/events'],
-              ['Communications', '/events'],
-              ['Events', '/events'],
-              ['Payments', '#overview'],
-              ['Chapters and roles', '#members'],
-              ['Settings and audit log', '#overview'],
-            ].map(([item, href], index) => (
-              <a className={index === 0 ? 'active' : ''} href={href} key={item}>{item}</a>
+              ['overview', 'Overview'],
+              ['members', 'Members'],
+              ['programmes', 'Programmes'],
+              ['opportunities', 'Opportunities'],
+              ['events', 'Events'],
+            ].map(([id, item]) => (
+              <button
+                type="button"
+                className={activeContent === id ? 'active' : ''}
+                key={id}
+                onClick={id === 'members' ? () => {
+                  setActiveContent('members')
+                  window.requestAnimationFrame(() => document.getElementById('members')?.scrollIntoView())
+                } : () => {
+                  setActiveContent(id)
+                  if (id !== 'overview') loadContent(id)
+                }}
+              >
+                {item}
+              </button>
             ))}
           </nav>
         </aside>
 
         <main className="rs-admin-main">
           <div className="rs-section-heading" id="overview">
-            <h1>Overview</h1>
-            <button type="button" onClick={exportApplications}>Download applications</button>
+            <h1>
+              {activeContent === 'overview'
+                ? 'Overview'
+                : activeContent === 'members'
+                  ? 'Members'
+                  : `Manage ${activeContent}`}
+            </h1>
+            {(activeContent === 'overview' || activeContent === 'members') && (
+              <button type="button" onClick={exportApplications}>Download applications</button>
+            )}
           </div>
 
           {loading && <p role="status">Loading administration data...</p>}
@@ -1209,6 +1764,116 @@ export function AdminDashboard() {
             ))}
           </div>
 
+          {activeContent !== 'overview' && activeContent !== 'members' && (
+            <article className="rs-card rs-content-manager">
+              <div className="rs-admin-queue-heading">
+                <h2>Manage {activeContent}</h2>
+                <span>{contentLoading ? 'Loading...' : `${activeContent === 'programmes' ? programmes.length : activeContent === 'events' ? events.length : opportunityItems.length} items`}</span>
+              </div>
+
+              {activeContent === 'programmes' && (
+                <>
+                  <form className="rs-content-form" onSubmit={(event) => {
+                    event.preventDefault()
+                    createContent('programmes', programmeForm, () => setProgrammeForm({
+                      title: '', description: '', start_date: '', end_date: '',
+                    }))
+                  }}>
+                    <input required placeholder="Programme title" value={programmeForm.title} onChange={(event) => setProgrammeForm((current) => ({ ...current, title: event.target.value }))} />
+                    <textarea required placeholder="Programme description" value={programmeForm.description} onChange={(event) => setProgrammeForm((current) => ({ ...current, description: event.target.value }))} />
+                    <label>Start date<input required type="date" value={programmeForm.start_date} onChange={(event) => setProgrammeForm((current) => ({ ...current, start_date: event.target.value }))} /></label>
+                    <label>End date<input required type="date" value={programmeForm.end_date} onChange={(event) => setProgrammeForm((current) => ({ ...current, end_date: event.target.value }))} /></label>
+                    <button type="submit">{editingContent?.type === 'programmes' ? 'Save programme' : 'Add programme'}</button>
+                    {editingContent?.type === 'programmes' && <button type="button" onClick={cancelEdit}>Cancel edit</button>}
+                  </form>
+                  <div className="rs-content-list">
+                    {programmes.map((item) => (
+                      <div className="rs-content-row" key={item.programme_id}>
+                        <div><strong>{item.title}</strong><small>{item.start_date} to {item.end_date}</small></div>
+                        <div className="rs-content-actions">
+                          <button type="button" onClick={() => editContent('programmes', item)}>Edit</button>
+                          <button type="button" onClick={() => deleteContent('programmes', 'programme_id', item)}>Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                    {!contentLoading && programmes.length === 0 && <p>No programmes have been added.</p>}
+                  </div>
+                </>
+              )}
+
+              {activeContent === 'events' && (
+                <>
+                  <form className="rs-content-form" onSubmit={(event) => {
+                    event.preventDefault()
+                    createContent('events', eventForm, () => setEventForm({
+                      title: '', description: '', posted_date: '', location: '', deadline: '',
+                    }))
+                  }}>
+                    <input required placeholder="Event title" value={eventForm.title} onChange={(event) => setEventForm((current) => ({ ...current, title: event.target.value }))} />
+                    <textarea required placeholder="Event description" value={eventForm.description} onChange={(event) => setEventForm((current) => ({ ...current, description: event.target.value }))} />
+                    <input required placeholder="Location" value={eventForm.location} onChange={(event) => setEventForm((current) => ({ ...current, location: event.target.value }))} />
+                    <label>Posted date<input required type="date" value={eventForm.posted_date} onChange={(event) => setEventForm((current) => ({ ...current, posted_date: event.target.value }))} /></label>
+                    <label>Deadline<input required type="date" value={eventForm.deadline} onChange={(event) => setEventForm((current) => ({ ...current, deadline: event.target.value }))} /></label>
+                    <button type="submit">{editingContent?.type === 'events' ? 'Save event' : 'Add event'}</button>
+                    {editingContent?.type === 'events' && <button type="button" onClick={cancelEdit}>Cancel edit</button>}
+                  </form>
+                  <div className="rs-content-list">
+                    {events.map((item) => (
+                      <div className="rs-content-row" key={item.event_id}>
+                        <div><strong>{item.title}</strong><small>{item.location} · Deadline: {item.deadline}</small></div>
+                        <div className="rs-content-actions">
+                          <button type="button" onClick={() => editContent('events', item)}>Edit</button>
+                          <button type="button" onClick={() => deleteContent('events', 'event_id', item)}>Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                    {!contentLoading && events.length === 0 && <p>No events have been added.</p>}
+                  </div>
+                </>
+              )}
+
+              {activeContent === 'opportunities' && (
+                <>
+                  <form className="rs-content-form" onSubmit={(event) => {
+                    event.preventDefault()
+                    createContent('opportunities', opportunityForm, () => setOpportunityForm({
+                      title: '', description: '', opportunity_date: '', deadline: '', approval_status: 'published',
+                    }))
+                  }}>
+                    <input required placeholder="Opportunity title" value={opportunityForm.title} onChange={(event) => setOpportunityForm((current) => ({ ...current, title: event.target.value }))} />
+                    <textarea required placeholder="Opportunity description" value={opportunityForm.description} onChange={(event) => setOpportunityForm((current) => ({ ...current, description: event.target.value }))} />
+                    <label>Opportunity date<input required type="date" value={opportunityForm.opportunity_date} onChange={(event) => setOpportunityForm((current) => ({ ...current, opportunity_date: event.target.value }))} /></label>
+                    <label>Deadline<input required type="date" value={opportunityForm.deadline} onChange={(event) => setOpportunityForm((current) => ({ ...current, deadline: event.target.value }))} /></label>
+                    <label>Status
+                      <select value={opportunityForm.approval_status} onChange={(event) => setOpportunityForm((current) => ({ ...current, approval_status: event.target.value }))}>
+                        <option value="published">Published</option>
+                        <option value="pending">Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                      </select>
+                    </label>
+                    <button type="submit">{editingContent?.type === 'opportunities' ? 'Save opportunity' : 'Add opportunity'}</button>
+                    {editingContent?.type === 'opportunities' && <button type="button" onClick={cancelEdit}>Cancel edit</button>}
+                  </form>
+                  <div className="rs-content-list">
+                    {opportunityItems.map((item) => (
+                      <div className="rs-content-row" key={item.saved_opp_id}>
+                        <div><strong>{item.title}</strong><small>Deadline: {item.deadline} · {item.approval_status}</small></div>
+                        <div className="rs-content-actions">
+                          <button type="button" onClick={() => editContent('opportunities', item)}>Edit</button>
+                          <button type="button" onClick={() => deleteContent('opportunities', 'saved_opp_id', item)}>Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                    {!contentLoading && opportunityItems.length === 0 && <p>No opportunities have been added.</p>}
+                  </div>
+                </>
+              )}
+            </article>
+          )}
+
+          {(activeContent === 'overview' || activeContent === 'members') && (
+          <>
           <article className="rs-card rs-application-queue">
             <div className="rs-admin-queue-heading" id="members">
               <h2>Membership applications awaiting review</h2>
@@ -1298,12 +1963,12 @@ export function AdminDashboard() {
                 <Link to="/opportunities">View all <span aria-hidden="true">→</span></Link>
               </div>
               <ListStatus
-                loading={opportunities.loading}
-                error={opportunities.error}
-                hasItems={opportunities.items.length > 0}
+                loading={publicOpportunities.loading}
+                error={publicOpportunities.error}
+                hasItems={publicOpportunities.items.length > 0}
                 empty="No open opportunities are available."
               />
-              {opportunities.items.slice(0, 4).map((opportunity) => (
+              {publicOpportunities.items.slice(0, 4).map((opportunity) => (
                 <div className="rs-admin-opportunity-row" key={opportunity.saved_opp_id}>
                   <strong>{opportunity.title}</strong>
                   <span>Deadline: {opportunity.deadline}</span>
@@ -1311,6 +1976,8 @@ export function AdminDashboard() {
               ))}
             </section>
           </div>
+          </>
+          )}
         </main>
       </div>
     </div>
