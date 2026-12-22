@@ -39,6 +39,8 @@ from api.views import (
 )
 
 from api import views
+from django.conf import settings
+from django.conf.urls.static import static
 
 urlpatterns = [
     path("api/signup/", signup, name="signup"),
@@ -90,7 +92,27 @@ urlpatterns = [
         views.user_programme_applications,
         name="user_programme_applications",
     ),
+    path("api/admin/news/",views.admin_news,name="admin_news"),
+    path("api/admin/news/<int:news_id>/",views.admin_news_detail,name="admin_news_details"),
     path("discount-codes/", views.user_discount_codes, name="user_discount_codes"),
     path("manage/users/", views.manage_users, name="manage_users"),
     path("manage/roles/", views.manage_roles, name="manage_roles"),
+    path(
+    "api/admin/membership-categories/",
+    views.admin_membership_categories,
+    name="admin_membership_categories",
+),
+    path(
+        "api/admin/membership-categories/<int:category_id>/",
+        views.admin_membership_category_detail,
+        name="admin_membership_category_detail",
+    ),
+path(
+    "api/admin/memberships/",
+    views.admin_memberships,
+    name="admin_memberships",
+),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

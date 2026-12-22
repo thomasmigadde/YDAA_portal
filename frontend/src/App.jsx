@@ -14,6 +14,9 @@ import {
   ProgrammesScreen,
 } from './pages/ReferenceScreens'
 
+import NewsAdmin from './pages/NewsAdmin'
+import MembershipsAdmin from './pages/MembershipsAdmin'
+
 const Register = lazy(() => import('./components/layout/register'))
 
 function RequireAdmin({ children }) {
@@ -52,6 +55,14 @@ export default function App() {
   return (
     <Suspense fallback={<main role="status">Loading page...</main>}>
       <Routes>
+        <Route
+  path="/admin/memberships"
+  element={
+    <RequireAdmin>
+      <MembershipsAdmin />
+    </RequireAdmin>
+  }
+/>
         <Route path="/" element={<HomeScreen />} />
         <Route path="/opportunities" element={<OpportunitiesScreen />} />
         <Route path="/opportunities/:opportunityId/apply" element={<OpportunityApplicationScreen />} />
@@ -66,6 +77,7 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/login" element={<Register mode="login" />} />
         <Route path="*" element={<NotFound />} />
+        <Route path = "/admin/news" element ={<RequireAdmin><NewsAdmin/></RequireAdmin>} />
       </Routes>
     </Suspense>
   )

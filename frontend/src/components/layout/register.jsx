@@ -17,6 +17,7 @@ export default function Register({ mode = 'register' }) {
     address: '',
     password: '',
     password_confirm: '',
+    account_type: 'individual',
   })
 
   const [error, setError] = useState('')
@@ -124,6 +125,20 @@ export default function Register({ mode = 'register' }) {
                 />
               </div>
             </label>
+
+            <label>
+              Account category
+
+              <select
+              name ="account_type"
+              value = {form.account_type}
+              onChange={updateField}
+              required
+              >
+                <option value = "individual" >Individual</option>
+                <option value = "partner" >Partner</option>
+                </select>
+            </label>
             <input
               name="address"
               placeholder="Address"
@@ -167,8 +182,8 @@ export default function Register({ mode = 'register' }) {
           <button
             type="button"
             onClick={() => setShowPasswordConfirm((visible) => !visible)}
-            aria-label={showPasswordConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
-            aria-pressed={showPasswordConfirm}
+            arial-label={showPasswordConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
+            arial-pressed={showPasswordConfirm}
           >
             {showPasswordConfirm ? 'Hide' : 'Show'}
           </button>

@@ -174,7 +174,11 @@ export function HomeScreen() {
       <main>
         <section className="rs-hero" id="about">
           <div>
-            <span className="rs-tag rs-tag-gold">Membership now open</span>
+            <Link 
+            className="rs-tag rs-tag-gold rs-membership-open-link"
+            to = "/membership"
+            >
+              Membership now open</Link>
             <h1>Preparing Africa’s next generation of diplomats</h1>
             <p>
               Join a continental network of young people learning diplomacy,
@@ -779,16 +783,33 @@ export function MembershipApplicationScreen() {
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
   const requiresLogin = applications.error.toLowerCase().includes('credentials')
+  const [studentProof, setStudentProof] = useState(null)
+
+  const selectedCategory = categories.items.find(
+    (category) => category.category_id === Number(categoryId),
+  )
 
   async function submitApplication(event) {
     event.preventDefault()
     setSubmitting(true)
     setMessage('')
     try {
-      const result = await api.post('/api/membership-applications/', {
-        category_id: Number(categoryId),
-        chapter_id: Number(chapterId),
-      })
+      const formData = new FormData()
+      formData.append('category_id', categoryId)
+
+      if (selectedCategory?.requires_chapter && chapterId){
+        formData.append('chapter_id', chapterId)
+      }
+      
+      if(studentProof){
+        formData.append('student_proof', studentProof)
+      }
+
+      const result = await api.post(
+        '/api/membership-applications/',
+        formData,
+      )
+
       setApplication(result)
       setMessage('Your membership application has been submitted.')
     } catch (error) {
@@ -827,37 +848,90 @@ export function MembershipApplicationScreen() {
           !applications.items.some((item) => ['submitted', 'approved', 'more_information'].includes(item.status)) && (
           <form className="rs-card" onSubmit={submitApplication}>
             {message && <p role="alert">{message}</p>}
-            <ListStatus
-              loading={categories.loading || chapters.loading}
-              error={categories.error || chapters.error}
-              hasItems={categories.items.length > 0 && chapters.items.length > 0}
-              empty="Membership categories and chapters must be configured before you can apply."
-            />
-            <label>
-              Membership category
-              <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} required>
-                <option value="">Select a category</option>
-                {categories.items.map((category) => (
-                  <option value={category.category_id} key={category.category_id}>
-                    {category.category_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Chapter
-              <select value={chapterId} onChange={(event) => setChapterId(event.target.value)} required>
-                <option value="">Select a chapter</option>
-                {chapters.items.map((chapter) => (
-                  <option value={chapter.chapter_id} key={chapter.chapter_id}>
-                    {chapter.chapter_name} ({chapter.region})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" disabled={submitting || !categories.items.length || !chapters.items.length}>
-              {submitting ? 'Submitting...' : 'Submit application'}
-            </button>
+   <ListStatus
+  loading={
+    categories.loading ||
+    (Boolean(selectedCategory?.requires_chapter) && chapters.loading)
+  }
+  error={
+    categories.error ||
+    (selectedCategory?.requires_chapter ? chapters.error : '')
+  }
+  hasItems={
+    categories.items.length > 0 &&
+    (!selectedCategory?.requires_chapter || chapters.items.length > 0)
+  }
+  empty={
+    selectedCategory?.requires_chapter
+      ? 'Membership categories and chapters must be configured before you can apply.'
+      : 'Membership categories must be configured before you can apply.'
+  }
+/>
+
+<label>
+  Membership category
+  <select
+    value={categoryId}
+    onChange={(event) => {
+      setCategoryId(event.target.value)
+      setChapterId('')
+      setStudentProof(null)
+    }}
+    required
+  >
+    <option value="">Select a category</option>
+    {categories.items.map((category) => (
+      <option value={category.category_id} key={category.category_id}>
+        {category.category_name}
+      </option>
+    ))}
+  </select>
+</label>
+
+{selectedCategory?.requires_chapter && (
+  <label>
+    Chapter
+    <select
+      value={chapterId}
+      onChange={(event) => setChapterId(event.target.value)}
+      required
+    >
+      <option value="">Select a chapter</option>
+      {chapters.items.map((chapter) => (
+        <option value={chapter.chapter_id} key={chapter.chapter_id}>
+          {chapter.chapter_name} ({chapter.region})
+        </option>
+      ))}
+    </select>
+  </label>
+)}
+
+{selectedCategory?.requires_student_proof && (
+  <label>
+    Student proof (PDF, JPG, or PNG; max 5 MB)
+    <input
+      type="file"
+      accept=".pdf,.jpg,.jpeg,.png"
+      required
+      onChange={(event) =>
+        setStudentProof(event.target.files?.[0] || null)
+      }
+    />
+  </label>
+)}
+
+<button
+  type="submit"
+  disabled={
+    submitting ||
+    !categoryId ||
+    (selectedCategory?.requires_chapter &&
+      (!chapterId || !chapters.items.length)) ||
+    (selectedCategory?.requires_student_proof && !studentProof)
+  }
+>
+  {submitting ? 'Submitting...' : 'Submit application'}
+</button>
           </form>
         )}
       </main>
@@ -905,6 +979,7 @@ export function MemberDashboard({ mobile = false }) {
   const navigate = useNavigate()
   const [account, setAccount] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [cvFile, setCvFile] = useState(null)
   const [error, setError] = useState('')
   const [profileForm, setProfileForm] = useState(null)
   const [savingProfile, setSavingProfile] = useState(false)
@@ -976,9 +1051,18 @@ export function MemberDashboard({ mobile = false }) {
     setSavingProfile(true)
     setProfileMessage('')
     try {
-      const result = await api.patch('/api/me/', profileForm)
+      const formData = new FormData()
+      Object.entries(profileForm || {}).forEach(([name,value])=>{
+        formData.append(name, String(value??''))
+      })
+      if (cvFile) forData.append('cv',cvFile)
+
+      const result = await api.patch('/api/me/', formData)
       setAccount(result)
-      setProfileMessage('Profile updated.')
+      setCvFile(null)
+      setProfileMessage('Profile updated')
+      
+      
     } catch (requestError) {
       setProfileMessage(requestError.message)
     } finally {
@@ -1085,6 +1169,24 @@ export function MemberDashboard({ mobile = false }) {
             onChange={(event) => setDashboardSearch(event.target.value)}
           />
         </label>
+
+        {['individual', 'student'].includes(member?.account_type) && (
+  <label>
+    CV (PDF, DOC, or DOCX; maximum 5 MB)
+    <input
+      type="file"
+      name="cv"
+      accept=".pdf,.doc,.docx"
+      required={!member?.cv}
+      onChange={(event) => setCvFile(event.target.files?.[0] || null)}
+    />
+    {member?.cv && (
+      <a href={member.cv} target="_blank" rel="noreferrer">
+        View current CV
+      </a>
+    )}
+  </label>
+)}
         <div className="rs-header-actions">
           <Link className="rs-notification-link" to="/events" aria-label="View events and news">
             <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -1707,22 +1809,31 @@ export function AdminDashboard() {
               ['programmes', 'Programmes'],
               ['opportunities', 'Opportunities'],
               ['events', 'Events'],
+              ['news','News'],
             ].map(([id, item]) => (
               <button
                 type="button"
                 className={activeContent === id ? 'active' : ''}
                 key={id}
-                onClick={id === 'members' ? () => {
-                  setActiveContent('members')
-                  window.requestAnimationFrame(() => document.getElementById('members')?.scrollIntoView())
-                } : () => {
-                  setActiveContent(id)
-                  if (id !== 'overview') loadContent(id)
-                }}
+                onClick = {id ==='news'
+                  ?()=> navigate('/admin/news')
+                  :id === 'members'
+                  ?()=>{
+                    setActiveContent('members')
+                    window.requestAnimationFrame(()=>document.getElementById('members')?.scrollIntoView())
+
+                  }
+                  :()=>{
+                    setActiveContent(id)
+                    if(id !== 'overview')loadContent(id)
+                  }
+                }
               >
                 {item}
               </button>
+              
             ))}
+            <Link to="/admin/memberships">Manage memberships</Link>
           </nav>
         </aside>
 

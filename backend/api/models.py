@@ -1,7 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import RegexValidator
-
+from django.core.validators import RegexValidator, FileExtensionValidator
 
 # Create your models here.
 phone_validator =RegexValidator(
@@ -25,10 +25,23 @@ class Users(AbstractUser):
         null=True,
         related_name='members',
     )
+    ACCOUNT_TYPE_CHOICES = [
+        ("individual","Individual"),
+        ("partner","Partner")
+    ]
+    account_type = models.CharField(
+        max_length=20,
+        choices = ACCOUNT_TYPE_CHOICES,
+        default="individual",
+    )
     bio = models.TextField(blank=True)
     interests = models.TextField(blank=True)
     photo = models.ImageField(upload_to='profile-photos/', blank=True, null=True)
-    cv = models.FileField(upload_to='member-cvs/', blank=True, null=True)
+    cv = models.FileField(upload_to='member-cvs/',
+                           blank=True,
+                           null=True,
+                           validators=[FileExtensionValidator(["pdf","doc","docx"])]
+                           )
     member_id = models.CharField(max_length=30, unique=True, blank=True, null=True)
     alumni = models.BooleanField(default=False)
     fellow = models.BooleanField(default=False)
@@ -82,6 +95,8 @@ class Chapters(models.Model):
         return self.chapter_name    
 
 class MembershipCategories(models.Model):
+    requires_chapter= models.BooleanField(default = True)
+    requires_student_proof = models.BooleanField(default =False)
     category_id = models.AutoField(primary_key=True)
     category_name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=False, null=False)  
@@ -283,12 +298,24 @@ class MembershipApplications(models.Model):
         related_name='membership_applications',
     )
     category_id = models.ForeignKey(
+        
         MembershipCategories,
         on_delete=models.PROTECT,
     )
     chapter_id = models.ForeignKey(
         Chapters,
-        on_delete=models.PROTECT,
+        
+        on_delete=models.PROTECT ,
+        blank = True,
+        null = True,
+        
+    )
+
+    student_proof = models.FileField(
+        upload_to = 'student-proofs/',
+        blank = True,
+        null = True, 
+        validators = [FileExtensionValidator(['pdf', 'jpg','jpeg','png'])]
     )
     status = models.CharField(
         max_length=30,
@@ -303,3 +330,5 @@ class MembershipApplications(models.Model):
     reviewer_notes = models.TextField(blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(blank=True, null=True)
+
+

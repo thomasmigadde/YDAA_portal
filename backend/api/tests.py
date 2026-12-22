@@ -5,6 +5,7 @@ from rest_framework.test import APITestCase
 from .models import (
     EventRegistration,
     Events,
+    MembershipCategories,
     OpportunityApplications,
     Opportunities,
     Users,
@@ -106,6 +107,35 @@ class AdminContentApiTests(APITestCase):
         self.client.force_authenticate(member)
         response = self.client.get('/api/admin/programmes/')
         self.assertEqual(response.status_code, 403)
+
+    def test_admin_can_edit_membership_category_requirements_and_fee(self):
+        category = MembershipCategories.objects.create(
+            category_name='Student membership',
+            description='Membership for enrolled students.',
+            fee='0.00',
+            requires_chapter=False,
+            requires_student_proof=True,
+        )
+
+        response = self.client.patch(
+            f'/api/admin/membership-categories/{category.category_id}/',
+            {
+                'description': 'Free membership for verified students.',
+                'fee': '0.00',
+                'requires_chapter': False,
+                'requires_student_proof': True,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data['description'],
+            'Free membership for verified students.',
+        )
+        self.assertEqual(response.data['fee'], '0.00')
+        self.assertFalse(response.data['requires_chapter'])
+        self.assertTrue(response.data['requires_student_proof'])
 
     def test_visitor_cannot_register_for_an_event_without_signing_in(self):
         event = Events.objects.create(

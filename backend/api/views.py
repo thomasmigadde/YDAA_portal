@@ -15,11 +15,13 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from .serializers import (
+    NewsPostSerializer,
     CurrentUserSerializer,
     ChapterSerializer,
     AdminMembershipApplicationSerializer,
     MembershipApplicationSerializer,
     MembershipCategorySerializer,
+    AdminMembershipSerializer,
     PublicEventSerializer,
     PublicNewsSerializer,
     PublicOpportunitySerializer,
@@ -390,6 +392,7 @@ def current_user(request):
         .order_by('-start_date')
         .first()
     )
+    missing_fields = missing_account_fields(user)
     return Response({
         "user": serializer.data,
         "roles": list(
@@ -405,6 +408,8 @@ def current_user(request):
             "end_date": membership.end_date,
             "payment_status": membership.payment_status,
         } if membership else None,
+        "profile_complete":not missing_fields,
+        "missing_profile_fields":missing_fields,
     })
 
 
@@ -459,6 +464,7 @@ def public_chapters(request):
 @permission_classes([IsAuthenticated])
 def user_membership_applications(request):
     user = _require_app_user(request)
+    
     if request.method == 'POST':
         serializer = MembershipApplicationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -475,6 +481,16 @@ def user_membership_applications(request):
         return Response(
             MembershipApplicationSerializer(application).data,
             status=status.HTTP_201_CREATED,
+        )
+    missing_fields = missing_account_fields(user)
+    if missing_fields:
+        return Response(
+            {
+                "detail":"Complete your account profile before applying",
+                "missing_fields": missing_fields,
+
+            },
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
     applications = MembershipApplications.objects.filter(
@@ -750,4 +766,154 @@ def register_for_event(request, event_id):
         EventRegistrationSerializer(registration).data,
         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
     )
-                      
+
+
+@api_view(['GET','POST'])
+@permission_classes([IsAuthenticated])
+
+def admin_news(request):
+    user = _require_admin(request)
+
+    if request.method == 'POST':
+        serializer = NewsPostSerializer(data = request.data)
+        serializer.is_valid(raise_exception=True)
+
+        news_post = serializer.save(author_id = user)
+
+        return Response(
+            NewsPostSerializer(news_post).data,
+            status = status.HTTP_201_CREATED,
+        )
+
+    news_post = NewsPosts.objects.select_related('author_id').order_by(
+        '-publication_date',
+        '-news_id',
+    )
+
+    return Response(NewsPostSerializer(news_post, many = True).data)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def admin_news_detail(request, news_id):
+    _require_admin(request)
+
+    news_post = get_object_or_404(
+        NewsPosts,
+        news_id = news_id,
+    )
+
+    if request.method == 'DELETE':
+        news_post.delete()
+        return Response(status= status.HTTP_204_NO_CONTENT)
+
+    serializer = NewsPostSerializer(
+        news_post,
+        data = request.data,
+        partial = True,
+    )
+
+    serializer.is_valid(raise_exception= True)
+    news_post = serializer.save()
+
+    return Response(NewsPostSerializer(news_post).data)
+
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_membership_categories(request):
+    _require_admin(request)
+
+    if request.method == 'POST':
+        serializer = MembershipCategorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        category = serializer.save()
+        return Response(
+            MembershipCategorySerializer(category).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    categories = MembershipCategories.objects.order_by('category_name')
+    return Response(
+        MembershipCategorySerializer(categories, many=True).data
+    )
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def admin_membership_category_detail(request, category_id):
+    _require_admin(request)
+    category = get_object_or_404(
+        MembershipCategories,
+        category_id=category_id,
+    )
+    serializer = MembershipCategorySerializer(
+        category,
+        data=request.data,
+        partial=True,
+    )
+    serializer.is_valid(raise_exception=True)
+    category = serializer.save()
+    return Response(MembershipCategorySerializer(category).data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_memberships(request):
+    _require_admin(request)
+
+    if request.method == 'POST':
+        serializer = AdminMembershipSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        membership = serializer.save()
+        return Response(
+            AdminMembershipSerializer(membership).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    memberships = (
+        Memberships.objects
+        .select_related('user_id', 'category_id')
+        .order_by('-start_date')
+    )
+    users = Users.objects.order_by(
+        'last_name',
+        'first_name',
+        'username',
+    ).values(
+        'id',
+        'first_name',
+        'last_name',
+        'username',
+        'email',
+    )
+    categories = MembershipCategories.objects.order_by('category_name')
+
+    return Response({
+        'memberships': AdminMembershipSerializer(
+            memberships,
+            many=True,
+        ).data,
+        'users': list(users),
+        'categories': MembershipCategorySerializer(
+            categories,
+            many=True,
+        ).data,
+    })                      
+
+
+def missing_account_fields(user):
+    missing = []
+
+    for field in ('first_name', 'last_name', 'phone_number', 'address', 'country'):
+        if not getattr(user, field).strip():
+            missing.append(field)
+
+    if user.account_type == 'partner':
+        if not user.institution.strip():
+            missing.append('institution')
+    elif not user.cv:
+        missing.append('cv')
+
+    return missing
