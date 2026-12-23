@@ -1,9 +1,63 @@
 from django.db import models
+from django.conf import settings 
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import RegexValidator
-
+from django.core.validators import RegexValidator, FileExtensionValidator
 
 # Create your models here.
+
+class DirectMessage(models.Model):
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_direct_messages",
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="received_direct_messages",
+    )
+    body = models.TextField(max_length=5000)
+    sent_at = models.DateTimeField(auto_now_add = True)
+    read_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        ordering = ["sent_at"]
+        indexes = [
+            models.Index(fields= ["sender","recipient","sent_at"]),
+            models.Index(fields = ["recipient", "read_at"]),
+        ]
+
+class InAppNotification(models.Model):
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete= models.CASCADE,
+        related_name="in_app_notifications",
+
+    )
+    title = models.CharField(max_length=150)
+    body = models.CharField(max_length=500)
+    link = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(blank=True,null=True)
+    message = models.ForeignKey(
+        DirectMessage,
+        on_delete=models.CASCADE,
+        blank=True,
+        null=True,
+        related_name = "notifications",
+
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["recipient","read_at","created_at"])
+        ]
+
+    def __str__(self):
+        return f"{self.title} for {self.recipient}"    
+    
 phone_validator =RegexValidator(
     regex = r'^\+?2567\d{8}$',
     message = "Enter a Ugandan mobile number with country code 256 and 9 digits starting with 7."
@@ -25,10 +79,26 @@ class Users(AbstractUser):
         null=True,
         related_name='members',
     )
+    can_offer = models.TextField(blank = True)
+    looking_for = models.TextField(blank=True)
+    recommendation_opt_in = models.BooleanField(default=False)
+    ACCOUNT_TYPE_CHOICES = [
+        ("individual","Individual"),
+        ("partner","Partner")
+    ]
+    account_type = models.CharField(
+        max_length=20,
+        choices = ACCOUNT_TYPE_CHOICES,
+        default="individual",
+    )
     bio = models.TextField(blank=True)
     interests = models.TextField(blank=True)
     photo = models.ImageField(upload_to='profile-photos/', blank=True, null=True)
-    cv = models.FileField(upload_to='member-cvs/', blank=True, null=True)
+    cv = models.FileField(upload_to='member-cvs/',
+                           blank=True,
+                           null=True,
+                           validators=[FileExtensionValidator(["pdf","doc","docx"])]
+                           )
     member_id = models.CharField(max_length=30, unique=True, blank=True, null=True)
     alumni = models.BooleanField(default=False)
     fellow = models.BooleanField(default=False)
@@ -82,6 +152,8 @@ class Chapters(models.Model):
         return self.chapter_name    
 
 class MembershipCategories(models.Model):
+    requires_chapter= models.BooleanField(default = True)
+    requires_student_proof = models.BooleanField(default =False)
     category_id = models.AutoField(primary_key=True)
     category_name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=False, null=False)  
@@ -148,6 +220,11 @@ class DiscountCodes(models.Model):
 
 
 class Programmes(models.Model):
+    poster = models.ImageField(
+            upload_to="posters/programmes/",
+            null = True,
+            validators=[FileExtensionValidator(["jpg","jpeg","png","webp"])]
+        )
     programme_id = models.AutoField(primary_key=True)
     title = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=False, null=False)
@@ -179,6 +256,11 @@ class Opportunities(models.Model):
     title = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=False, null=False)
     opportunity_date = models.DateField(blank=False, null=False)
+    poster = models.ImageField(
+        upload_to="posters/opportunities/",
+        null = True,
+        validators=[FileExtensionValidator(["jpg","jpeg","png","webp"])]
+    )
     deadline = models.DateField(blank=False, null=False)
     approved_by = models.CharField(max_length = 20, blank = False, null = False )
     approval_status = models.CharField(max_length=20, choices=[('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('published', 'Published')], default='pending')
@@ -211,6 +293,11 @@ class OpportunityApplications(models.Model):
 
 class Events(models.Model):
     event_id = models.AutoField(primary_key=True)
+    poster = models.ImageField(
+            upload_to="posters/events/",
+            null = True,
+            validators=[FileExtensionValidator(["jpg","jpeg","png","webp"])]
+        )
     title = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=False, null=False)
     posted_date = models.DateField(blank=False, null=False)
@@ -283,12 +370,24 @@ class MembershipApplications(models.Model):
         related_name='membership_applications',
     )
     category_id = models.ForeignKey(
+        
         MembershipCategories,
         on_delete=models.PROTECT,
     )
     chapter_id = models.ForeignKey(
         Chapters,
-        on_delete=models.PROTECT,
+        
+        on_delete=models.PROTECT ,
+        blank = True,
+        null = True,
+        
+    )
+
+    student_proof = models.FileField(
+        upload_to = 'student-proofs/',
+        blank = True,
+        null = True, 
+        validators = [FileExtensionValidator(['pdf', 'jpg','jpeg','png'])]
     )
     status = models.CharField(
         max_length=30,
@@ -303,3 +402,5 @@ class MembershipApplications(models.Model):
     reviewer_notes = models.TextField(blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(blank=True, null=True)
+
+

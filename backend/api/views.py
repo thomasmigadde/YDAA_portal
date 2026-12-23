@@ -15,11 +15,13 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from .serializers import (
+    NewsPostSerializer,
     CurrentUserSerializer,
     ChapterSerializer,
     AdminMembershipApplicationSerializer,
     MembershipApplicationSerializer,
     MembershipCategorySerializer,
+    AdminMembershipSerializer,
     PublicEventSerializer,
     PublicNewsSerializer,
     PublicOpportunitySerializer,
@@ -43,6 +45,8 @@ from .models import (
     Payments,
     Resources,
     Opportunities,
+    DirectMessage,
+    InAppNotification,
     OpportunityApplications,
     AuditLogs,
     ProgrammeApplications,
@@ -53,6 +57,8 @@ from .models import (
     Chapters,
     Programmes,
 )
+
+from django.db.models import Q
 
 
 def user_has_role(user, *role_names: str) -> bool:
@@ -390,6 +396,7 @@ def current_user(request):
         .order_by('-start_date')
         .first()
     )
+    missing_fields = missing_account_fields(user)
     return Response({
         "user": serializer.data,
         "roles": list(
@@ -405,6 +412,8 @@ def current_user(request):
             "end_date": membership.end_date,
             "payment_status": membership.payment_status,
         } if membership else None,
+        "profile_complete":not missing_fields,
+        "missing_profile_fields":missing_fields,
     })
 
 
@@ -459,7 +468,19 @@ def public_chapters(request):
 @permission_classes([IsAuthenticated])
 def user_membership_applications(request):
     user = _require_app_user(request)
+    
     if request.method == 'POST':
+        missing_fields = missing_account_fields(user)
+        if missing_fields:
+            return Response(
+            {
+                "detail":"Complete your account profile",
+                "missing_fields":missing_fields,
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+        
+
         serializer = MembershipApplicationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         has_open_application = MembershipApplications.objects.filter(
@@ -475,6 +496,16 @@ def user_membership_applications(request):
         return Response(
             MembershipApplicationSerializer(application).data,
             status=status.HTTP_201_CREATED,
+        )
+    missing_fields = missing_account_fields(user)
+    if missing_fields:
+        return Response(
+            {
+                "detail":"Complete your account profile before applying",
+                "missing_fields": missing_fields,
+
+            },
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
     applications = MembershipApplications.objects.filter(
@@ -750,4 +781,384 @@ def register_for_event(request, event_id):
         EventRegistrationSerializer(registration).data,
         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
     )
-                      
+
+
+@api_view(['GET','POST'])
+@permission_classes([IsAuthenticated])
+
+def admin_news(request):
+    user = _require_admin(request)
+
+    if request.method == 'POST':
+        serializer = NewsPostSerializer(data = request.data)
+        serializer.is_valid(raise_exception=True)
+
+        news_post = serializer.save(author_id = user)
+
+        return Response(
+            NewsPostSerializer(news_post).data,
+            status = status.HTTP_201_CREATED,
+        )
+
+    news_post = NewsPosts.objects.select_related('author_id').order_by(
+        '-publication_date',
+        '-news_id',
+    )
+
+    return Response(NewsPostSerializer(news_post, many = True).data)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def admin_news_detail(request, news_id):
+    _require_admin(request)
+
+    news_post = get_object_or_404(
+        NewsPosts,
+        news_id = news_id,
+    )
+
+    if request.method == 'DELETE':
+        news_post.delete()
+        return Response(status= status.HTTP_204_NO_CONTENT)
+
+    serializer = NewsPostSerializer(
+        news_post,
+        data = request.data,
+        partial = True,
+    )
+
+    serializer.is_valid(raise_exception= True)
+    news_post = serializer.save()
+
+    return Response(NewsPostSerializer(news_post).data)
+
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_membership_categories(request):
+    _require_admin(request)
+
+    if request.method == 'POST':
+        serializer = MembershipCategorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        category = serializer.save()
+        return Response(
+            MembershipCategorySerializer(category).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    categories = MembershipCategories.objects.order_by('category_name')
+    return Response(
+        MembershipCategorySerializer(categories, many=True).data
+    )
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def admin_membership_category_detail(request, category_id):
+    _require_admin(request)
+    category = get_object_or_404(
+        MembershipCategories,
+        category_id=category_id,
+    )
+    serializer = MembershipCategorySerializer(
+        category,
+        data=request.data,
+        partial=True,
+    )
+    serializer.is_valid(raise_exception=True)
+    category = serializer.save()
+    return Response(MembershipCategorySerializer(category).data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_memberships(request):
+    _require_admin(request)
+
+    if request.method == 'POST':
+        serializer = AdminMembershipSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        membership = serializer.save()
+        return Response(
+            AdminMembershipSerializer(membership).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    memberships = (
+        Memberships.objects
+        .select_related('user_id', 'category_id')
+        .order_by('-start_date')
+    )
+    users = Users.objects.order_by(
+        'last_name',
+        'first_name',
+        'username',
+    ).values(
+        'id',
+        'first_name',
+        'last_name',
+        'username',
+        'email',
+    )
+    categories = MembershipCategories.objects.order_by('category_name')
+
+    return Response({
+        'memberships': AdminMembershipSerializer(
+            memberships,
+            many=True,
+        ).data,
+        'users': list(users),
+        'categories': MembershipCategorySerializer(
+            categories,
+            many=True,
+        ).data,
+    })                      
+
+
+def missing_account_fields(user):
+    missing = []
+
+    for field in ('first_name', 'last_name', 'phone_number', 'address', 'country'):
+        if not getattr(user, field).strip():
+            missing.append(field)
+
+    if user.account_type == 'partner':
+        if not user.institution.strip():
+            missing.append('institution')
+    elif not user.cv:
+        missing.append('cv')
+
+    return missing
+
+
+
+
+def _message_json(message):
+    return {
+        "id": message.id,
+        "sender_id": message.sender_id,
+        "recipient_id": message.recipient_id,
+        "body": message.body,
+        "sent_at": message.sent_at.isoformat(),
+        "read_at": message.read_at.isoformat() if message.read_at else None,
+    }
+
+
+def _notification_json(notification):
+    return {
+        "id": notification.id,
+        "title": notification.title,
+        "body": notification.body,
+        "link": notification.link,
+        "created_at": notification.created_at.isoformat(),
+        "read_at": notification.read_at.isoformat() if notification.read_at else None,
+        "message_id": notification.message_id,
+    }
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def member_search(request):
+    query = request.query_params.get("q", "").strip()
+
+    if len(query) < 2:
+        return Response([])
+
+    members = (
+        Users.objects.filter(is_active=True)
+        .filter(
+            Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+            | Q(username__icontains=query)
+        )
+        .exclude(pk=request.user.pk)
+        .order_by("first_name", "last_name")[:20]
+    )
+
+    return Response([
+        {
+            "id": member.id,
+            "name": member.get_full_name() or member.username,
+        }
+        for member in members
+    ])
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def user_conversations(request):
+    recent_messages = (
+        DirectMessage.objects.filter(
+            Q(sender=request.user) | Q(recipient=request.user)
+        )
+        .select_related("sender", "recipient")
+        .order_by("-sent_at")
+    )
+    conversations = {}
+
+    for message in recent_messages.iterator(chunk_size=200):
+        other_member = (
+            message.recipient
+            if message.sender_id == request.user.id
+            else message.sender
+        )
+        if other_member.id in conversations:
+            continue
+
+        unread_count = DirectMessage.objects.filter(
+            sender=other_member,
+            recipient=request.user,
+            read_at__isnull=True,
+        ).count()
+        conversations[other_member.id] = {
+            "member": {
+                "id": other_member.id,
+                "name": other_member.get_full_name() or other_member.username,
+            },
+            "last_message": message.body,
+            "last_sent_at": message.sent_at.isoformat(),
+            "unread_count": unread_count,
+        }
+        if len(conversations) == 50:
+            break
+
+    return Response(list(conversations.values()))
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def direct_messages(request):
+    if request.method == "GET":
+        other_id = request.query_params.get("with")
+
+        try:
+            other_id = int(other_id)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "Provide a valid member ID in the 'with' parameter."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        other_member = get_object_or_404(Users, pk=other_id, is_active=True)
+
+        conversation = DirectMessage.objects.filter(
+            Q(sender=request.user, recipient=other_member)
+            | Q(sender=other_member, recipient=request.user)
+        ).order_by("-sent_at")[:100]
+
+        messages = list(reversed(conversation))
+        unread_ids = [
+            message.id
+            for message in messages
+            if message.recipient_id == request.user.id and message.read_at is None
+        ]
+
+        if unread_ids:
+            read_at = timezone.now()
+            DirectMessage.objects.filter(
+                id__in=unread_ids,
+                recipient=request.user,
+                read_at__isnull=True,
+            ).update(read_at=read_at)
+            InAppNotification.objects.filter(
+                recipient=request.user,
+                message_id__in=unread_ids,
+                read_at__isnull=True,
+            ).update(read_at=read_at)
+
+            for message in messages:
+                if message.id in unread_ids:
+                    message.read_at = read_at
+
+        return Response([_message_json(message) for message in messages])
+
+    recipient_id = request.data.get("recipient_id")
+    body = request.data.get("body")
+
+    try:
+        recipient_id = int(recipient_id)
+    except (TypeError, ValueError):
+        return Response(
+            {"detail": "Provide a valid recipient_id."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not isinstance(body, str) or not body.strip():
+        return Response(
+            {"detail": "Message body cannot be empty."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    body = body.strip()
+    if len(body) > 5000:
+        return Response(
+            {"detail": "Messages cannot exceed 5000 characters."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    recipient = get_object_or_404(Users, pk=recipient_id, is_active=True)
+
+    if recipient.pk == request.user.pk:
+        return Response(
+            {"detail": "You cannot send a message to yourself."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    message = DirectMessage.objects.create(
+        sender=request.user,
+        recipient=recipient,
+        body=body,
+    )
+
+    notification = InAppNotification.objects.create(
+        recipient=recipient,
+        title=f"New message from {request.user.get_full_name() or request.user.username}",
+        body=body[:500],
+        link="/messages",
+        message=message,
+    )
+
+    return Response(
+        {
+            "message": _message_json(message),
+            "notification": _notification_json(notification),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def my_notifications(request):
+    notifications = InAppNotification.objects.filter(
+        recipient=request.user
+    ).order_by("-created_at")[:50]
+
+    unread_count = InAppNotification.objects.filter(
+        recipient=request.user,
+        read_at__isnull=True,
+    ).count()
+
+    return Response({
+        "unread_count": unread_count,
+        "results": [_notification_json(item) for item in notifications],
+    })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mark_notification_read(request, notification_id):
+    notification = get_object_or_404(
+        InAppNotification,
+        pk=notification_id,
+        recipient=request.user,
+    )
+
+    if notification.read_at is None:
+        notification.read_at = timezone.now()
+        notification.save(update_fields=["read_at"])
+
+    return Response(_notification_json(notification))

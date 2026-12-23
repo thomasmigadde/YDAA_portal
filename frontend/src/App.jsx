@@ -1,18 +1,27 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { api } from './api/api'
-import {
-  AdminDashboard,
-  EventRegistrationScreen,
-  EventsNewsScreen,
-  HomeScreen,
-  MemberDashboard,
-  MembershipApplicationScreen,
-  MembershipScreen,
-  OpportunityApplicationScreen,
-  OpportunitiesScreen,
-  ProgrammesScreen,
-} from './pages/ReferenceScreens'
+
+
+import {HomeScreen} from './pages/homeScreen'
+import { OpportunitiesScreen } from './pages/opportunitiesScreen'
+import {OpportunityApplicationScreen} from './pages/opportunityApplicationScreen'
+import {EventRegistrationScreen} from './pages/eventRegistrationScreen'
+
+import {AdminDashboard} from './pages/adminDashboard'
+import {MembershipApplicationScreen} from './pages/membershipApplicationScreen'
+import {MembershipScreen} from './pages/membershipScreen'
+
+import {MemberDashboard} from './pages/membershipDashaboard'
+import {EventsNewsScreen} from './pages/eventsNewsScreen'
+import NotFound from './pages/pageNotFound'
+import {ProgrammesScreen} from './pages/programmeScreen'
+
+
+import NewsAdmin from './pages/NewsAdmin'
+import MessagePage from './pages/MessagePage'
+import NotificationsPage from './pages/NotificationsPage'
+
 
 const Register = lazy(() => import('./components/layout/register'))
 
@@ -39,14 +48,7 @@ function RequireAdmin({ children }) {
   return children
 }
 
-function NotFound() {
-  return (
-    <main style={{ padding: '2rem', fontFamily: 'Arial, sans-serif' }}>
-      <h1>Page not found</h1>
-      <a href="/">Return to YDAA home</a>
-    </main>
-  )
-}
+
 
 export default function App() {
   return (
@@ -65,7 +67,10 @@ export default function App() {
         <Route path="/admin" element={<RequireAdmin><AdminDashboard /></RequireAdmin>} />
         <Route path="/register" element={<Register />} />
         <Route path="/login" element={<Register mode="login" />} />
-        <Route path="*" element={<NotFound />} />
+        <Route path="/messages" element={<MessagePage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/PageNotFound" element={<NotFound />} />
+        <Route path = "/admin/news" element ={<RequireAdmin><NewsAdmin/></RequireAdmin>} />
       </Routes>
     </Suspense>
   )

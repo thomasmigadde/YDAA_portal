@@ -134,7 +134,7 @@ export const api = {
         try {
             return await mutate(path, {
                 method: 'POST',
-                body: JSON.stringify(body),
+                body: body instanceof FormData ? body : JSON.stringify(body),
             })
         } finally {
             if (isAuthenticationRequest) csrfToken = undefined
@@ -149,7 +149,7 @@ export const api = {
     patch(path, body) {
         return mutate(path, {
             method: 'PATCH',
-            body: JSON.stringify(body),
+            body:body instanceof FormData ? body: JSON.stringify(body),
         })
     },
 

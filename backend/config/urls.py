@@ -16,6 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from api.recommendations import member_recommendations
 from api.views import (
     current_user,
     csrf_token,
@@ -39,6 +40,8 @@ from api.views import (
 )
 
 from api import views
+from django.conf import settings
+from django.conf.urls.static import static
 
 urlpatterns = [
     path("api/signup/", signup, name="signup"),
@@ -90,7 +93,41 @@ urlpatterns = [
         views.user_programme_applications,
         name="user_programme_applications",
     ),
+    path("api/admin/news/",views.admin_news,name="admin_news"),
+    path("api/admin/news/<int:news_id>/",views.admin_news_detail,name="admin_news_details"),
     path("discount-codes/", views.user_discount_codes, name="user_discount_codes"),
     path("manage/users/", views.manage_users, name="manage_users"),
     path("manage/roles/", views.manage_roles, name="manage_roles"),
+    path(
+    "api/admin/membership-categories/",
+    views.admin_membership_categories,
+    name="admin_membership_categories",
+),
+    path(
+        "api/admin/membership-categories/<int:category_id>/",
+        views.admin_membership_category_detail,
+        name="admin_membership_category_detail",
+    ),
+    path(
+    "api/recommendations/",
+    member_recommendations,
+    name="member_recommendations",
+),
+path(
+    "api/admin/memberships/",
+    views.admin_memberships,
+    name="admin_memberships",
+),
+path("api/members/", views.member_search, name="member_search"),
+path("api/conversations/", views.user_conversations, name="user_conversations"),
+path("api/messages/", views.direct_messages, name="direct_messages"),
+path("api/notifications/", views.my_notifications, name="my_notifications"),
+path(
+    "api/notifications/<int:notification_id>/read/",
+    views.mark_notification_read,
+    name="mark_notification_read",
+),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

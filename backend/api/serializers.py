@@ -38,26 +38,39 @@ class CurrentUserSerializer(serializers.ModelSerializer):
             'bio',
             'interests',
             'member_id',
+            'account_type',
+            'cv',
         )
-        read_only_fields = ('id', 'username', 'email', 'member_id')
+        read_only_fields = ('id', 'username', 'email', 'member_id','account_type')
+
+    def validate_cv(self, value):
+        if value and value.size > 5 *1024*1024:
+            raise serializers.ValidationError("The CV must be 5 MB or less")
+        return value    
 
 
 class PublicEventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Events
-        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline')
+        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline','poster')
 
 
 class PublicOpportunitySerializer(serializers.ModelSerializer):
     class Meta:
         model = Opportunities
-        fields = ('saved_opp_id', 'title', 'description', 'opportunity_date', 'deadline')
+        fields = ('saved_opp_id', 'title', 'description', 'opportunity_date', 'deadline','poster')
 
 
 class MembershipCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = MembershipCategories
-        fields = ('category_id', 'category_name', 'description', 'fee')
+        fields = ('category_id',
+                   'category_name', 
+                   'description', 
+                   'fee',
+                   'requires_chapter',
+                   'requires_student_proof',
+                   )
 
 
 class ChapterSerializer(serializers.ModelSerializer):
@@ -73,6 +86,7 @@ class MembershipApplicationSerializer(serializers.ModelSerializer):
     class Meta:
         model = MembershipApplications
         fields = (
+            'student_proof',
             'application_id',
             'category_id',
             'category_name',
@@ -84,7 +98,66 @@ class MembershipApplicationSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('application_id', 'status', 'reviewer_notes', 'submitted_at')
 
+    def validate(self, attrs):
+        category = attrs.get('category_id')
+        chapter = attrs.get('chapter_id')
+        proof = attrs.get('student_proof')
 
+        if category.requires_chapter and not chapter:
+            raise serializers.ValidationError({
+                'chapter_id': 'Select a chapter for this membership option.'
+            })
+
+        if not category.requires_chapter:
+            attrs['chapter_id'] = None
+
+        existing_proof = (
+            self.instance.student_proof
+            if self.instance and self.instance.student_proof
+            else None
+        )
+        if category.requires_student_proof and not proof and not existing_proof:
+            raise serializers.ValidationError({
+                'student_proof': 'Upload proof of student status.'
+            })
+
+        if proof and proof.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError({
+                'student_proof': 'The proof file must be 5 MB or smaller.'
+            })
+
+        return attrs
+
+
+class AdminMembershipSerializer(serializers.ModelSerializer):
+    member_name = serializers.SerializerMethodField()
+    member_email = serializers.EmailField(source = 'user_id.email', read_only = True)
+    category_name = serializers.CharField(
+        source = 'category_id.category_name',
+        read_only = True
+    )
+
+
+    class Meta:
+        model = Memberships
+        fields = (
+            'membership_id',
+            'user_id',
+            'member_name',
+            'member_email',
+            'category_id',
+            'category_name',
+            'start_date',
+            'end_date',
+            'status',
+            'payment_status',
+        )
+
+    def get_member_name(self, membership):
+        return(
+            membership.user_id.get_full_name()
+            or membership.user_id.username
+        )    
 class PublicNewsSerializer(serializers.ModelSerializer):
     class Meta:
         model = NewsPosts
@@ -94,7 +167,7 @@ class PublicNewsSerializer(serializers.ModelSerializer):
 class PublicProgrammeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Programmes
-        fields = ('programme_id', 'title', 'description', 'start_date', 'end_date')
+        fields = ('programme_id', 'title', 'description', 'start_date', 'end_date','poster')
 
 
 class AdminMembershipApplicationSerializer(serializers.ModelSerializer):
@@ -154,7 +227,7 @@ class UserRoleSerializer(serializers.ModelSerializer):
 class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Events
-        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline')
+        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline','poster')
         read_only_fields = ('event_id',)
 
 
@@ -230,6 +303,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
             'deadline',
             'approved_by',
             'approval_status',
+            'poster',
         )
         read_only_fields = ('saved_opp_id', 'user_id', 'approved_by')
 
@@ -303,6 +377,7 @@ class SignupSerializer(serializers.ModelSerializer):
     class Meta:
         model = Users
         fields = (
+            'account_type',
             'username',
             'email',
             'password',
@@ -329,9 +404,47 @@ class SignupSerializer(serializers.ModelSerializer):
             first_name=validated_data['first_name'],
             last_name=validated_data['last_name'],
             phone_number=validated_data['phone_number'],
-            address=validated_data['address']
+            address=validated_data['address'],
+            account_type = validated_data['account_type']
         )
         user.set_password(validated_data['password'])
         user.save()
         return user
+
+class PublicNewsSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = NewsPosts
+        fields = (
+            'news_id',
+            'title',
+            'content',
+            'publication_date',
+            'author_name',
+
+        ) 
+
+    def get_author_name(self, news_post):
+        author = news_post.author_id
+        return author.get_full_name() or author.username      
     
+
+class RequirePosterMixin:
+    def validate(self,attributes):
+        if "poster" in attributes:
+            poster = attributes["poster"]
+        else:
+            poster = getattr(self.instance, "poster", None)
+
+
+        if not poster:
+            raise serializers.ValidationError({
+                "poster":"Upload a poster image before saving"
+            })  
+
+        if "poster" in attributes and poster.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError({
+                "poster":"The poster muster be 5 MBs or less"
+            })  
+        return attributes        

@@ -3,8 +3,11 @@ from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
 from .models import (
+    DirectMessage,
     EventRegistration,
     Events,
+    InAppNotification,
+    MembershipCategories,
     OpportunityApplications,
     Opportunities,
     Users,
@@ -107,6 +110,35 @@ class AdminContentApiTests(APITestCase):
         response = self.client.get('/api/admin/programmes/')
         self.assertEqual(response.status_code, 403)
 
+    def test_admin_can_edit_membership_category_requirements_and_fee(self):
+        category = MembershipCategories.objects.create(
+            category_name='Student membership',
+            description='Membership for enrolled students.',
+            fee='0.00',
+            requires_chapter=False,
+            requires_student_proof=True,
+        )
+
+        response = self.client.patch(
+            f'/api/admin/membership-categories/{category.category_id}/',
+            {
+                'description': 'Free membership for verified students.',
+                'fee': '0.00',
+                'requires_chapter': False,
+                'requires_student_proof': True,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data['description'],
+            'Free membership for verified students.',
+        )
+        self.assertEqual(response.data['fee'], '0.00')
+        self.assertFalse(response.data['requires_chapter'])
+        self.assertTrue(response.data['requires_student_proof'])
+
     def test_visitor_cannot_register_for_an_event_without_signing_in(self):
         event = Events.objects.create(
             title='Public event',
@@ -177,3 +209,83 @@ class AdminContentApiTests(APITestCase):
             'opportunity_id': opportunity.saved_opp_id,
         }, format='json')
         self.assertEqual(duplicate.status_code, 409)
+
+
+class MessagingApiTests(APITestCase):
+    def setUp(self):
+        self.sender = Users.objects.create_user(
+            username='message-sender',
+            email='sender@example.com',
+            password='test-password',
+            first_name='Alex',
+            last_name='Sender',
+            phone_number='+256777000010',
+            address='Kampala',
+        )
+        self.recipient = Users.objects.create_user(
+            username='message-recipient',
+            email='recipient@example.com',
+            password='test-password',
+            first_name='Taylor',
+            last_name='Recipient',
+            phone_number='+256777000011',
+            address='Kampala',
+        )
+        self.client.force_authenticate(self.sender)
+
+    def test_member_search_returns_other_member_names_without_emails(self):
+        response = self.client.get('/api/members/?q=Taylor')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [{
+            'id': self.recipient.id,
+            'name': 'Taylor Recipient',
+        }])
+
+    def test_sending_a_message_creates_a_private_message_and_unread_notification(self):
+        response = self.client.post('/api/messages/', {
+            'recipient_id': self.recipient.id,
+            'body': 'Hello, fellow member!',
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['message']['body'], 'Hello, fellow member!')
+        self.assertIsNone(response.data['message']['read_at'])
+        self.assertEqual(
+            InAppNotification.objects.get().recipient_id,
+            self.recipient.id,
+        )
+        conversations = self.client.get('/api/conversations/')
+        self.assertEqual(conversations.status_code, 200)
+        self.assertEqual(conversations.data[0]['member']['id'], self.recipient.id)
+        self.assertEqual(conversations.data[0]['last_message'], 'Hello, fellow member!')
+
+        self.client.force_authenticate(self.recipient)
+        conversations = self.client.get('/api/conversations/')
+        self.assertEqual(conversations.data[0]['unread_count'], 1)
+        notifications = self.client.get('/api/notifications/')
+        self.assertEqual(notifications.data['unread_count'], 1)
+
+        conversation = self.client.get(
+            f'/api/messages/?with={self.sender.id}'
+        )
+        self.assertEqual(conversation.status_code, 200)
+        self.assertEqual(len(conversation.data), 1)
+        self.assertIsNotNone(conversation.data[0]['read_at'])
+
+        notifications = self.client.get('/api/notifications/')
+        self.assertEqual(notifications.data['unread_count'], 0)
+
+    def test_message_api_requires_authentication_and_rejects_empty_messages(self):
+        self.client.force_authenticate(user=None)
+        unauthenticated = self.client.get('/api/conversations/')
+        self.assertIn(unauthenticated.status_code, (401, 403))
+
+        self.client.force_authenticate(self.sender)
+        response = self.client.post('/api/messages/', {
+            'recipient_id': self.recipient.id,
+            'body': '   ',
+        }, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(DirectMessage.objects.count(), 0)
