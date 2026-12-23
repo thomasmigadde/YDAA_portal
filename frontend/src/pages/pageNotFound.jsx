@@ -1,5 +1,8 @@
-export default function pageNotFound(){
-    <div>
-        <h1>404 - Page Not Found </h1>
-    </div>
+export default function NotFound() {
+  return (
+    <main style={{ padding: '2rem', fontFamily: 'Arial, sans-serif' }}>
+      <h1>Page not found</h1>
+      <a href="/">Return to YDAA home</a>
+    </main>
+  )
 }

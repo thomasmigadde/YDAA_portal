@@ -162,8 +162,8 @@ export default function Register({ mode = 'register' }) {
         <button
         type = 'button'
         onClick = {() => setShowPassword((visible) => !visible)}
-        arial-label = {showPassword ? 'Hide password': 'Show password'}
-        arial-pressed = {showPassword} >
+        aria-label = {showPassword ? 'Hide password': 'Show password'}
+        aria-pressed = {showPassword} >
           {showPassword?'Hide':'Show'}
         </button>
         </div>

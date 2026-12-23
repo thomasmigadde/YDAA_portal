@@ -16,6 +16,7 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from api.recommendations import member_recommendations
 from api.views import (
     current_user,
     csrf_token,
@@ -107,10 +108,24 @@ urlpatterns = [
         views.admin_membership_category_detail,
         name="admin_membership_category_detail",
     ),
+    path(
+    "api/recommendations/",
+    member_recommendations,
+    name="member_recommendations",
+),
 path(
     "api/admin/memberships/",
     views.admin_memberships,
     name="admin_memberships",
+),
+path("api/members/", views.member_search, name="member_search"),
+path("api/conversations/", views.user_conversations, name="user_conversations"),
+path("api/messages/", views.direct_messages, name="direct_messages"),
+path("api/notifications/", views.my_notifications, name="my_notifications"),
+path(
+    "api/notifications/<int:notification_id>/read/",
+    views.mark_notification_read,
+    name="mark_notification_read",
 ),
 ]
 

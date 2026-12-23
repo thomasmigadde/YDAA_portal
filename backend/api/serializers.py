@@ -52,13 +52,13 @@ class CurrentUserSerializer(serializers.ModelSerializer):
 class PublicEventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Events
-        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline')
+        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline','poster')
 
 
 class PublicOpportunitySerializer(serializers.ModelSerializer):
     class Meta:
         model = Opportunities
-        fields = ('saved_opp_id', 'title', 'description', 'opportunity_date', 'deadline')
+        fields = ('saved_opp_id', 'title', 'description', 'opportunity_date', 'deadline','poster')
 
 
 class MembershipCategorySerializer(serializers.ModelSerializer):
@@ -167,7 +167,7 @@ class PublicNewsSerializer(serializers.ModelSerializer):
 class PublicProgrammeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Programmes
-        fields = ('programme_id', 'title', 'description', 'start_date', 'end_date')
+        fields = ('programme_id', 'title', 'description', 'start_date', 'end_date','poster')
 
 
 class AdminMembershipApplicationSerializer(serializers.ModelSerializer):
@@ -227,7 +227,7 @@ class UserRoleSerializer(serializers.ModelSerializer):
 class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Events
-        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline')
+        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline','poster')
         read_only_fields = ('event_id',)
 
 
@@ -303,6 +303,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
             'deadline',
             'approved_by',
             'approval_status',
+            'poster',
         )
         read_only_fields = ('saved_opp_id', 'user_id', 'approved_by')
 
@@ -428,3 +429,22 @@ class PublicNewsSerializer(serializers.ModelSerializer):
         author = news_post.author_id
         return author.get_full_name() or author.username      
     
+
+class RequirePosterMixin:
+    def validate(self,attributes):
+        if "poster" in attributes:
+            poster = attributes["poster"]
+        else:
+            poster = getattr(self.instance, "poster", None)
+
+
+        if not poster:
+            raise serializers.ValidationError({
+                "poster":"Upload a poster image before saving"
+            })  
+
+        if "poster" in attributes and poster.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError({
+                "poster":"The poster muster be 5 MBs or less"
+            })  
+        return attributes        
