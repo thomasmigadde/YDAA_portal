@@ -21,7 +21,7 @@ export function HomeScreen() {
             </p>
             <div className="rs-actions">
               <Link className="rs-button rs-button-gold" to="/register">Become a member</Link>
-              <a className="rs-button rs-button-outline" href="#programmes">Explore programmes</a>
+              
             </div>
           </div>
           <div className="rs-photo-placeholder">
