@@ -34,7 +34,7 @@ export function MemberDashboard({ mobile = false }) {
   const [applyingProgrammeId, setApplyingProgrammeId] = useState(null)
   const [applicationMessage, setApplicationMessage] = useState('')
   const [submittedProgrammeApplications, setSubmittedProgrammeApplications] = useState([])
-  const [selectedProgrammeId, setSelectedPro] = useState(null)
+  const [selectedProgrammeId, setSelectedProgrammeId] = useState(null)
   const initial = {
     motivation:'',
     experience:'',
@@ -262,9 +262,11 @@ export function MemberDashboard({ mobile = false }) {
               <p>Here’s what’s happening with your YDAA membership.</p>
             </div>
             <nav className="rs-dashboard-tabs" aria-label="Dashboard shortcuts">
-              <a className="active" href="/portal">Overview</a>
-              <a href="/opportunities">Opportunities</a>
-              <a href="/portal#programmes">Programmes</a>
+        
+              <Link className="active" to="/portal">Overview</Link>
+              <Link to="/portal/opportunities">Opportunities</Link>
+              <Link to="/portal/programmes">Programmes</Link>
+              <Link to="/portal/events">Events</Link>
             </nav>
           </div>
           {loading && <p role="status">Loading your account...</p>}
@@ -284,7 +286,7 @@ export function MemberDashboard({ mobile = false }) {
                     <strong>Latest update</strong>
                     <span>{news.items[0].title}</span>
                   </div>
-                  <Link to="/events">Read updates <span aria-hidden="true">→</span></Link>
+                  <Link to="/portal/events" aria-label ={`View ${events.title}`}>Read updates <span aria-hidden="true">→</span></Link>
                 </aside>
               )}
               {news.error && <p className="rs-portal-news-error" role="alert">{news.error}</p>}
@@ -428,7 +430,7 @@ export function MemberDashboard({ mobile = false }) {
                     <h2>Opportunities to explore</h2>
                     <p>Find your next way to get involved</p>
                   </div>
-                  <Link to="/opportunities">All opportunities <span aria-hidden="true">→</span></Link>
+                  <Link to="/portal/opportunities">All opportunities <span aria-hidden="true">→</span></Link>
                 </div>
                 <ListStatus
                   loading={opportunities.loading}
@@ -446,7 +448,7 @@ export function MemberDashboard({ mobile = false }) {
                       <h2>Programmes</h2>
                       <p>Build skills and grow your network</p>
                     </div>
-                    <Link to="/programmes">View all <span aria-hidden="true">→</span></Link>
+                    <Link to="/portal/programmes">View all <span aria-hidden="true">→</span></Link>
                   </div>
                   <ListStatus
                     loading={programmes.loading}
@@ -539,7 +541,7 @@ export function MemberDashboard({ mobile = false }) {
                       <h2>My upcoming events</h2>
                       <p>Stay connected with YDAA activities</p>
                     </div>
-                    <Link to="/events">View all <span aria-hidden="true">→</span></Link>
+                    <Link to="/portal/events">View all <span aria-hidden="true">→</span></Link>
                   </div>
                   <ListStatus
                     loading={events.loading}
@@ -559,7 +561,7 @@ export function MemberDashboard({ mobile = false }) {
                           <strong>{event.title}</strong>
                           <p>{event.location || 'Location to be announced'}</p>
                         </div>
-                        <Link to="/events" aria-label={`View ${event.title}`}>View</Link>
+                        <Link to="/portal/events" aria-label={`View ${event.title}`}>View</Link>
                       </article>
                     )
                   })}

@@ -72,13 +72,6 @@ class Users(AbstractUser):
     created_at = models.DateTimeField(auto_now_add=True)
     country = models.CharField(max_length=100, blank=True)
     institution = models.CharField(max_length=255, blank=True)
-    chapter = models.ForeignKey(
-        'Chapters',
-        on_delete=models.SET_NULL,
-        blank=True,
-        null=True,
-        related_name='members',
-    )
     can_offer = models.TextField(blank = True)
     looking_for = models.TextField(blank=True)
     recommendation_opt_in = models.BooleanField(default=False)
@@ -137,22 +130,10 @@ class UserRoles(models.Model):
 
     def __str__(self):
         return f"UserRole: {self.user_id.username} - {self.role_id.role_name}"
-
-class Chapters(models.Model):
-    chapter_id = models.AutoField(primary_key=True)
-    chapter_name = models.CharField(max_length=100, unique=True)
-    region = models.CharField(max_length = 100, unique=True)
-
-    class Meta:
-        verbose_name = 'Chapter'
-        verbose_name_plural = 'Chapters'
-        ordering = ['chapter_name']
-
-    def __str__(self):
-        return self.chapter_name    
+   
 
 class MembershipCategories(models.Model):
-    requires_chapter= models.BooleanField(default = True)
+    
     requires_student_proof = models.BooleanField(default =False)
     category_id = models.AutoField(primary_key=True)
     category_name = models.CharField(max_length=100, unique=True)
@@ -251,6 +232,15 @@ class ApplicationReviews(models.Model):
 
 
 class Opportunities(models.Model):
+    CATEGORY_CHOICES={
+        ('fellowship','Fellowship'),
+        ('internship','Internship'),
+        ('scholarship','Scholarship'),
+        ('call_for_papers','Call for papers'),
+        ('other','Other'),
+    }
+
+    category = models.CharField(max_length=30,choices=CATEGORY_CHOICES)
     saved_opp_id = models.AutoField(primary_key=True)
     user_id = models.ForeignKey(Users, on_delete=models.CASCADE)
     title = models.CharField(max_length=100, unique=True)
@@ -373,14 +363,6 @@ class MembershipApplications(models.Model):
         
         MembershipCategories,
         on_delete=models.PROTECT,
-    )
-    chapter_id = models.ForeignKey(
-        Chapters,
-        
-        on_delete=models.PROTECT ,
-        blank = True,
-        null = True,
-        
     )
 
     student_proof = models.FileField(

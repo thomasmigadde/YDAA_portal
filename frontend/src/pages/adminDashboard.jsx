@@ -21,13 +21,13 @@ export function AdminDashboard() {
     opportunity_date: '',
     deadline: '',
     approval_status: 'published',
+    category:''
   })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [reviewNotes, setReviewNotes] = useState({})
   const [reviewingId, setReviewingId] = useState(null)
-  const [selectedChapter, setSelectedChapter] = useState('')
   const publicOpportunities = useApiList('/api/opportunities/')
 
   useEffect(() => {
@@ -184,6 +184,7 @@ export function AdminDashboard() {
         opportunity_date: item.opportunity_date,
         deadline: item.deadline,
         approval_status: item.approval_status,
+        category:item.category,
       })
     }
   }
@@ -193,29 +194,20 @@ export function AdminDashboard() {
     setProgrammeForm({ title: '', description: '', start_date: '', end_date: '' })
     setEventForm({ title: '', description: '', posted_date: '', location: '', deadline: '' })
     setOpportunityForm({
-      title: '', description: '', opportunity_date: '', deadline: '', approval_status: 'published',
+      title: '', description: '', opportunity_date: '', deadline: '', approval_status: 'published',category:''
     })
   }
 
   const summary = dashboard?.summary
   const applications = dashboard?.applications || []
-  const chapterOptions = [...new Set(applications.map((application) => application.chapter_name))]
-  const visibleApplications = applications.filter((application) => (
-    !selectedChapter || application.chapter_name === selectedChapter
-  ))
-  const applicationsByChapter = [...new Set(applications.map((application) => application.chapter_name))]
-    .map((chapterName) => ({
-      chapterName,
-      count: applications.filter((application) => application.chapter_name === chapterName).length,
-    }))
-  const largestChapterQueue = Math.max(1, ...applicationsByChapter.map((item) => item.count))
+  const visibleApplications = applications
+  
 
   function exportApplications() {
     const columns = [
       ['Applicant', 'applicant_name'],
       ['Email', 'applicant_email'],
       ['Category', 'category_name'],
-      ['Chapter', 'chapter_name'],
       ['Submitted', 'submitted_at'],
       ['Status', 'status'],
     ]
@@ -246,15 +238,7 @@ export function AdminDashboard() {
           <span>
             {account?.user?.first_name || account?.user?.username || 'Administrator'}
           </span>
-          <label className="rs-admin-chapter">
-            Chapter
-            <select value={selectedChapter} onChange={(event) => setSelectedChapter(event.target.value)}>
-              <option value="">All chapters</option>
-              {chapterOptions.map((chapterName) => (
-                <option value={chapterName} key={chapterName}>{chapterName}</option>
-              ))}
-            </select>
-          </label>
+          
           <button className="rs-sign-out" type="button" onClick={signOut}>Sign out</button>
         </div>
       </header>
@@ -443,6 +427,7 @@ export function AdminDashboard() {
                           deadline: '',
                           approval_status: 'published',
                           poster: null,
+                          category:'',
                         }),
                         formElement,
                       )
@@ -470,6 +455,26 @@ export function AdminDashboard() {
                         <option value="pending">Pending</option>
                         <option value="approved">Approved</option>
                         <option value="rejected">Rejected</option>
+                      </select>
+                    </label>
+
+
+                    <label>
+                      Category
+                      <select
+                        required
+                        value={opportunityForm.category}
+                        onChange={(event) => setOpportunityForm((current) => ({
+                          ...current,
+                          category: event.target.value,
+                        }))}
+                      >
+                        <option value="">Choose a category</option>
+                        <option value="fellowship">Fellowship</option>
+                        <option value="internship">Internship</option>
+                        <option value="scholarship">Scholarship</option>
+                        <option value="call_for_papers">Call for papers</option>
+                        <option value="other">Other</option>
                       </select>
                     </label>
                     <button type="submit">{editingContent?.type === 'opportunities' ? 'Save opportunity' : 'Add opportunity'}</button>
@@ -503,7 +508,7 @@ export function AdminDashboard() {
               <table>
                 <thead>
                   <tr>
-                    <th>Applicant</th><th>Category</th><th>Chapter</th><th>Status</th><th>Review</th>
+                    <th>Applicant</th><th>Category</th><th>Status</th><th>Review</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -511,7 +516,6 @@ export function AdminDashboard() {
                     <tr key={application.application_id}>
                       <td>{application.applicant_name}<br /><small>{application.applicant_email}</small></td>
                       <td>{application.category_name}</td>
-                      <td>{application.chapter_name}</td>
                       <td><span className="rs-admin-status">{application.status}</span></td>
                       <td>
                         <textarea
@@ -551,11 +555,7 @@ export function AdminDashboard() {
                   ))}
                   {!loading && visibleApplications.length === 0 && (
                     <tr>
-                      <td colSpan="5">
-                        {selectedChapter
-                          ? 'No applications are awaiting review for this chapter.'
-                          : 'No membership applications are awaiting review.'}
-                      </td>
+                      
                     </tr>
                   )}
                 </tbody>
@@ -564,18 +564,7 @@ export function AdminDashboard() {
           </article>
 
           <div className="rs-admin-detail-grid">
-            <section className="rs-card rs-admin-chapter-summary">
-              <h2>Pending applications by chapter</h2>
-              {applicationsByChapter.length ? applicationsByChapter.map((item) => (
-                <div className="rs-chapter-bar-row" key={item.chapterName}>
-                  <span>{item.chapterName}</span>
-                  <div className="rs-chapter-bar" aria-label={`${item.count} pending applications`}>
-                    <span style={{ width: `${(item.count / largestChapterQueue) * 100}%` }} />
-                  </div>
-                  <strong>{item.count}</strong>
-                </div>
-              )) : <p>No pending applications to summarize.</p>}
-            </section>
+      
 
             <section className="rs-card rs-admin-open-calls" id="open-calls">
               <div className="rs-admin-queue-heading">
