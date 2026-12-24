@@ -17,7 +17,6 @@ from rest_framework import status
 from .serializers import (
     NewsPostSerializer,
     CurrentUserSerializer,
-    ChapterSerializer,
     AdminMembershipApplicationSerializer,
     MembershipApplicationSerializer,
     MembershipCategorySerializer,
@@ -54,7 +53,6 @@ from .models import (
     Memberships,
     MembershipCategories,
     MembershipApplications,
-    Chapters,
     Programmes,
 )
 
@@ -457,12 +455,6 @@ def membership_categories(request):
     return Response(MembershipCategorySerializer(categories, many=True).data)
 
 
-@api_view(['GET'])
-@permission_classes([AllowAny])
-def public_chapters(request):
-    chapters = Chapters.objects.all()
-    return Response(ChapterSerializer(chapters, many=True).data)
-
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
@@ -510,7 +502,7 @@ def user_membership_applications(request):
 
     applications = MembershipApplications.objects.filter(
         user_id=user,
-    ).select_related('category_id', 'chapter_id').order_by('-submitted_at')
+    ).select_related('category_id').order_by('-submitted_at')
     return Response(MembershipApplicationSerializer(applications, many=True).data)
 
 
@@ -596,7 +588,7 @@ def admin_membership_applications(request):
     applications = MembershipApplications.objects.select_related(
         'user_id',
         'category_id',
-        'chapter_id',
+        
     ).order_by('-submitted_at')
     pending_count = applications.filter(
         status__in=('submitted', 'more_information'),

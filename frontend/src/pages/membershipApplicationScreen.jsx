@@ -7,10 +7,9 @@ export function MembershipApplicationScreen() {
   const [searchParams] = useSearchParams()
   const initialCategory = searchParams.get('category') || ''
   const categories = useApiList('/api/membership-categories/')
-  const chapters = useApiList('/api/chapters/')
+  
   const applications = useApiList('/api/membership-applications/')
   const [categoryId, setCategoryId] = useState(initialCategory)
-  const [chapterId, setChapterId] = useState('')
   const [application, setApplication] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
@@ -30,10 +29,6 @@ export function MembershipApplicationScreen() {
     try {
       const formData = new FormData()
       formData.append('category_id', categoryId)
-
-      if (selectedCategory?.requires_chapter && chapterId){
-        formData.append('chapter_id', chapterId)
-      }
       
       if(studentProof){
         formData.append('student_proof', studentProof)
@@ -84,12 +79,12 @@ export function MembershipApplicationScreen() {
         )}
         {applications.items.map((item) => (
           <article className="rs-card" key={item.application_id}>
-            <strong>{item.category_name}</strong> · {item.chapter_name} · {item.status}
+            <strong>{item.category_name}</strong>  · {item.status}
           </article>
         ))}
         {application && (
           <article className="rs-card" role="status">
-            {application.category_name} · {application.chapter_name} · {application.status}
+            {application.category_name} · {application.status}
           </article>
         )}
         {!applications.loading && !requiresLogin && !applications.error && !application &&
@@ -98,20 +93,17 @@ export function MembershipApplicationScreen() {
             {message && <p role="alert">{message}</p>}
    <ListStatus
   loading={
-    categories.loading ||
-    (Boolean(selectedCategory?.requires_chapter) && chapters.loading)
+    categories.loading 
   }
   error={
-    categories.error ||
-    (selectedCategory?.requires_chapter ? chapters.error : '')
+    categories.error 
   }
   hasItems={
-    categories.items.length > 0 &&
-    (!selectedCategory?.requires_chapter || chapters.items.length > 0)
+    categories.items.length > 0  
   }
   empty={
-    selectedCategory?.requires_chapter
-      ? 'Membership categories and chapters must be configured before you can apply.'
+    selectedCategory
+      ? 'Membership categories must be configured before you can apply.'
       : 'Membership categories must be configured before you can apply.'
   }
 />
@@ -123,7 +115,6 @@ export function MembershipApplicationScreen() {
     value={categoryId}
     onChange={(event) => {
       setCategoryId(event.target.value)
-      setChapterId('')
       setStudentProof(null)
     }}
     required
@@ -137,23 +128,6 @@ export function MembershipApplicationScreen() {
   </select>
 </label>
 
-{selectedCategory?.requires_chapter && (
-  <label>
-    Chapter
-    <select
-      value={chapterId}
-      onChange={(event) => setChapterId(event.target.value)}
-      required
-    >
-      <option value="">Select a chapter</option>
-      {chapters.items.map((chapter) => (
-        <option value={chapter.chapter_id} key={chapter.chapter_id}>
-          {chapter.chapter_name} ({chapter.region})
-        </option>
-      ))}
-    </select>
-  </label>
-)}
 
 {selectedCategory?.requires_student_proof && (
   <label>
@@ -174,8 +148,6 @@ export function MembershipApplicationScreen() {
   disabled={
     submitting ||
     !categoryId ||
-    (selectedCategory?.requires_chapter &&
-      (!chapterId || !chapters.items.length)) ||
     (selectedCategory?.requires_student_proof && !studentProof)
   }
 >

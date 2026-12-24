@@ -17,7 +17,6 @@ from .models import (
     Memberships,
     MembershipCategories,
     MembershipApplications,
-    Chapters,
     Programmes,
     )
 
@@ -58,7 +57,7 @@ class PublicEventSerializer(serializers.ModelSerializer):
 class PublicOpportunitySerializer(serializers.ModelSerializer):
     class Meta:
         model = Opportunities
-        fields = ('saved_opp_id', 'title', 'description', 'opportunity_date', 'deadline','poster')
+        fields = ('saved_opp_id', 'title', 'description', 'opportunity_date', 'deadline','poster','category')
 
 
 class MembershipCategorySerializer(serializers.ModelSerializer):
@@ -68,20 +67,15 @@ class MembershipCategorySerializer(serializers.ModelSerializer):
                    'category_name', 
                    'description', 
                    'fee',
-                   'requires_chapter',
                    'requires_student_proof',
                    )
 
 
-class ChapterSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Chapters
-        fields = ('chapter_id', 'chapter_name', 'region')
+
 
 
 class MembershipApplicationSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source='category_id.category_name', read_only=True)
-    chapter_name = serializers.CharField(source='chapter_id.chapter_name', read_only=True)
 
     class Meta:
         model = MembershipApplications
@@ -90,8 +84,6 @@ class MembershipApplicationSerializer(serializers.ModelSerializer):
             'application_id',
             'category_id',
             'category_name',
-            'chapter_id',
-            'chapter_name',
             'status',
             'reviewer_notes',
             'submitted_at',
@@ -100,16 +92,8 @@ class MembershipApplicationSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         category = attrs.get('category_id')
-        chapter = attrs.get('chapter_id')
         proof = attrs.get('student_proof')
 
-        if category.requires_chapter and not chapter:
-            raise serializers.ValidationError({
-                'chapter_id': 'Select a chapter for this membership option.'
-            })
-
-        if not category.requires_chapter:
-            attrs['chapter_id'] = None
 
         existing_proof = (
             self.instance.student_proof
@@ -174,7 +158,6 @@ class AdminMembershipApplicationSerializer(serializers.ModelSerializer):
     applicant_name = serializers.SerializerMethodField()
     applicant_email = serializers.EmailField(source='user_id.email', read_only=True)
     category_name = serializers.CharField(source='category_id.category_name', read_only=True)
-    chapter_name = serializers.CharField(source='chapter_id.chapter_name', read_only=True)
 
     class Meta:
         model = MembershipApplications
@@ -183,7 +166,6 @@ class AdminMembershipApplicationSerializer(serializers.ModelSerializer):
             'applicant_name',
             'applicant_email',
             'category_name',
-            'chapter_name',
             'status',
             'reviewer_notes',
             'submitted_at',
@@ -194,7 +176,6 @@ class AdminMembershipApplicationSerializer(serializers.ModelSerializer):
             'applicant_name',
             'applicant_email',
             'category_name',
-            'chapter_name',
             'submitted_at',
             'reviewed_at',
         )
@@ -304,6 +285,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
             'approved_by',
             'approval_status',
             'poster',
+            'category',
         )
         read_only_fields = ('saved_opp_id', 'user_id', 'approved_by')
 

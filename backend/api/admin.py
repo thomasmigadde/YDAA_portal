@@ -4,7 +4,6 @@ from django.contrib.auth.admin import UserAdmin
 from .models import (
     ApplicationReviews,
     AuditLogs,
-    Chapters,
     Communications,
     DiscountCodes,
     EventRegistration,
@@ -77,12 +76,11 @@ class MembershipApplicationsAdmin(admin.ModelAdmin):
         "application_id",
         "user_id",
         "category_id",
-        "chapter_id",
         "status",
         "submitted_at",
         "reviewed_at",
     )
-    list_filter = ("status", "category_id", "chapter_id", "submitted_at")
+    list_filter = ("status", "category_id", "submitted_at")
     search_fields = (
         "user_id__username",
         "user_id__email",
@@ -90,7 +88,7 @@ class MembershipApplicationsAdmin(admin.ModelAdmin):
         "user_id__last_name",
     )
     readonly_fields = ("submitted_at",)
-    autocomplete_fields = ("user_id", "category_id", "chapter_id")
+    autocomplete_fields = ("user_id", "category_id")
 
 
 @admin.action(description="Approve and publish selected opportunities")
@@ -226,12 +224,6 @@ class ProgrammesAdmin(admin.ModelAdmin):
 class RolesAdmin(admin.ModelAdmin):
     list_display = ("role_name",)
     search_fields = ("role_name",)
-
-
-@admin.register(Chapters)
-class ChaptersAdmin(admin.ModelAdmin):
-    list_display = ("chapter_name", "region")
-    search_fields = ("chapter_name", "region")
 
 
 @admin.register(Users)

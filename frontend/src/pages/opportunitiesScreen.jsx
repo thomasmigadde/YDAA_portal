@@ -13,10 +13,11 @@ export function OpportunitiesScreen() {
   const opportunities = useApiList('/api/opportunities/')
   const [selectedFilter, setSelectedFilter] = useState('All')
   const filterTerms = opportunityFilters.find(([label]) => label === selectedFilter)?.[1] || []
+  const selectedCategory =
+  opportunityFilters.find(([label]) => label === selectedFilter)?.[1] || ''
+
   const visibleOpportunities = opportunities.items.filter((item) => (
-    !filterTerms.length || filterTerms.some((term) => (
-      `${item.title || ''} ${item.description || ''}`.toLowerCase().includes(term)
-    ))
+    !selectedCategory || item.category === selectedCategory
   ))
 
   return (

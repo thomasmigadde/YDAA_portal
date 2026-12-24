@@ -3,6 +3,9 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { api } from '../api/api'
 import '../CSS/referenceScreens.css'
 
+
+
+
 export function useApiList(path) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
@@ -40,18 +43,18 @@ export function ListStatus({ loading, error, empty, hasItems }) {
 }
 
 export const opportunityFilters = [
-  ['All', []],
-  ['Fellowships', ['fellowship', 'fellow']],
-  ['Internships', ['internship', 'intern']],
-  ['Scholarships', ['scholarship', 'scholar']],
-  ['Calls for papers', ['call for papers', 'paper']],
+  ['All', ''],
+  ['Fellowships', 'fellowship'],
+  ['Internships', 'internship'],
+  ['Scholarships', 'scholarship'],
+  ['Calls for papers', 'call_for_papers'],
+  ['Other','other'],
 ]
 
 export function opportunityCategory(item) {
-  const text = `${item.title || ''} ${item.description || ''}`.toLowerCase()
-  return opportunityFilters
-    .slice(1)
-    .find(([, terms]) => terms.some((term) => text.includes(term)))?.[0] || 'Opportunity'
+  return opportunityFilters.find(
+    ([,value])=>value && value===item.category,
+  )?.[0] || 'Other'
 }
 
 export function eventDateParts(value) {
@@ -112,36 +115,62 @@ export function PublicFooter() {
 }
 
 export function OpportunityCards({ items = [] }) {
+  const location = useLocation()
+  const isPortalListing =
+    location.pathname.startsWith('/portal/opportunities')
+
   return (
     <div className="rs-card-grid">
-      {items.map((item) => (
-        <article className="rs-card" key={item.saved_opp_id || item.title}>
-          {item.poster && (
-            <img
-              className="rs-poster"
-              src={item.poster}
-              alt={`${item.title} poster`}
-              loading="lazy"
-            />
-          )}
-          <span className="rs-tag">{opportunityCategory(item)}</span>
-          <h3>{item.title}</h3>
-          <p>{item.description}</p>
-          {item.opportunity_date && <p className="rs-opportunity-date">Opportunity date: {item.opportunity_date}</p>}
-          <p className="rs-deadline">Deadline: {item.deadline}</p>
-          <Link to={`/opportunities/${item.saved_opp_id}/apply`}>
-            View and apply
-          </Link>
-        </article>
-      ))}
+      {items.map((item) => {
+        const applyPath =
+          `/portal/opportunities/${item.saved_opp_id}/apply`
+
+        return (
+          <article
+            className="rs-card"
+            key={item.saved_opp_id || item.title}
+          >
+            {item.poster && (
+              <img
+                className="rs-poster"
+                src={item.poster}
+                alt={`${item.title} poster`}
+                loading="lazy"
+              />
+            )}
+            <span className="rs-tag">{opportunityCategory(item)}</span>
+            <h3>{item.title}</h3>
+            <p>{item.description}</p>
+            {item.opportunity_date && (
+              <p className="rs-opportunity-date">
+                Opportunity date: {item.opportunity_date}
+              </p>
+            )}
+            <p className="rs-deadline">Deadline: {item.deadline}</p>
+
+            {isPortalListing ? (
+              <Link to={applyPath}>Apply</Link>
+            ) : (
+              <Link to="/login" state={{ from: applyPath }}>
+                Sign in to apply
+              </Link>
+            )}
+          </article>
+        )
+      })}
     </div>
   )
 }
 
 export function ProgrammeCards({ items = [], appliedIds = [], onApply, applyingId = null }) {
+  const location = useLocation()
+  const isPortalProgrammesPage = 
+     location.pathname.startsWith('/portal/programmes')
   return (
     <div className="rs-card-grid">
       {items.map((programme) => {
+        const applyPath =
+       `/portal/programmes/${programme.programme_id}/apply`
         const applied = appliedIds.includes(programme.programme_id)
         return (
           <article className="rs-card" key={programme.programme_id}>
@@ -158,18 +187,25 @@ export function ProgrammeCards({ items = [], appliedIds = [], onApply, applyingI
             <p>{programme.description}</p>
             <p>{programme.start_date} – {programme.end_date}</p>
             {onApply ? (
-              <button
-                type="button"
-                disabled={applied || applyingId === programme.programme_id}
-                onClick={() => onApply(programme.programme_id)}
-              >
-                {applied
-                  ? 'Application submitted'
-                  : applyingId === programme.programme_id ? 'Applying...' : 'Apply'}
-              </button>
-            ) : (
-              <Link to="/login" state={{ from: '/portal#programmes' }}>Sign in to apply</Link>
-            )}
+  // Keep your existing Apply button here.
+                <button
+                  type="button"
+                  disabled={applied || applyingId === programme.programme_id}
+                  onClick={() => onApply(programme.programme_id)}
+                >
+                  {applied
+                    ? 'Application submitted'
+                    : applyingId === programme.programme_id
+                      ? 'Applying...'
+                      : 'Apply'}
+                </button>
+              ) : isPortalProgrammesPage ? (
+                <Link to={applyPath}>Apply</Link>
+              ) : (
+                <Link to="/login" state={{ from: applyPath }}>
+                  Sign in to apply
+                </Link>
+              )}
           </article>
         )
       })}
@@ -186,6 +222,8 @@ export function EventsAndNews() {
   const events = useApiList('/api/events/')
   const news = useApiList('/api/news/')
   const navigate = useNavigate()
+  const location = useLocation()
+  const isPortalEventsPage = location.pathname.startsWith('/portal/events')
 
   return (
     <section className="rs-section rs-events-news">
@@ -207,6 +245,9 @@ export function EventsAndNews() {
           )}
         {events.items.map((event) => {
           const date = eventDateParts(event.deadline)
+          const registrationPath =
+            `/portal/events/${event.event_id}/register`
+
           return (
             <article className="rs-event-row" key={event.event_id}>
               <span className="rs-date">
@@ -217,15 +258,18 @@ export function EventsAndNews() {
                 <strong>{event.title}</strong>
                 <p>{event.location || 'Location to be announced'}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate(`/events/${event.event_id}/register`)}
-              >
-                Register
-              </button>
+
+              {isPortalEventsPage ? (
+                <Link to={registrationPath}>Register</Link>
+              ) : (
+                <Link to="/login" state={{ from: registrationPath }}>
+                  Sign in to register
+                </Link>
+              )}
             </article>
           )
         })}
+        
         
       </div>
       <div>
@@ -260,12 +304,18 @@ export function PortalSidebar({ member, onOpenProfile }) {
       <nav aria-label="Member portal">
         {[
           ['Dashboard', '/portal'],
-          ['Opportunities', '/opportunities'],
-          ['Programmes', '#programmes'],
+          ['Opportunities', '/portal/opportunities'],
+          ['Programmes', '/portal/programmes'],
           ['My applications', '#applications'],
-          ['Events', '/events'],
+          ['Events', '/portal/events'],
         ].map(([label, href], index) => (
-          <a className={index === 0 ? 'active' : ''} href={href} key={label}>{label}</a>
+          <a 
+          className={index === 0 ? 'active' : ''} 
+          href={href} 
+          key={label}
+          >
+            {label}
+            </a>
         ))}
       </nav>
       <p className="rs-sidebar-label">ACCOUNT</p>
