@@ -1,19 +1,18 @@
 import { Link } from 'react-router-dom'
-import { PublicFooter, PublicHeader, useApiList } from './ReferenceScreens'
+import { PublicHeader, useApiList, eventDateParts } from './ReferenceScreens'
 
 export function HomeScreen() {
-  const opportunities = useApiList('/api/opportunities/')
-  const programmes = useApiList('/api/programmes/')
+  const events = useApiList('/api/events/')
+  const upcomingEvents = events.items.slice(0, 3)
 
   return (
-    <div className="rs-site">
+    <div className="rs-site rs-home-page">
       <PublicHeader />
 
       <main>
         <section className="rs-hero" id="about">
-          <div>
-
-            <h1>Preparing Africa’s next generation of diplomats</h1>
+          <div className="rs-hero-copy">
+            <h1>Preparing Africa’s<br />next generation<br />of diplomats</h1>
             <p>
               Join a continental network of young people learning diplomacy,
               negotiation and international relations, and taking part in
@@ -21,36 +20,35 @@ export function HomeScreen() {
             </p>
             <div className="rs-actions">
               <Link className="rs-button rs-button-gold" to="/register">Become a member</Link>
-              
+              <Link className="rs-button rs-button-outline" to="/membership">See our programmes</Link>
             </div>
           </div>
-          <div className="rs-photo-placeholder">
-            [Photo: YDAA participants at a simulation]
+          <div className="rs-hero-art" aria-label="Africa and youth diplomacy">
+            <div className="rs-hero-birds" aria-hidden="true"><span /><span /><span /></div>
+            <img src="/ydaa-globe-art.jpg" alt="Illustration of the globe with Africa at its center" />
+            <div className="rs-hero-landscape" aria-hidden="true" />
           </div>
         </section>
 
-        <section className="rs-section" id="benefits">
-          <h2>What members get</h2>
-          <div className="rs-card-grid rs-four-columns">
-            {[
-              ['Training and fellowships', 'Courses, bootcamps and fellowships in diplomacy, negotiation and protocol.'],
-              ['Opportunities first', 'Scholarships, internships and calls shared with members as they open.'],
-              ['Simulations and convenings', 'Model AU and UN sessions, dialogues and summits with practitioners.'],
-              ['A continental network', 'Country chapters, alumni and partners across Africa and the diaspora.'],
-            ].map(([title, copy]) => (
-              <article className="rs-card" key={title}>
-                <span className="rs-icon">◎</span>
-                <h3>{title}</h3>
-                <p>{copy}</p>
+        <section className="rs-home-updates" aria-label="Upcoming activities">
+          {upcomingEvents.map((event, index) => {
+            const date = eventDateParts(event.posted_date)
+            return (
+              <article className="rs-update-card" key={event.event_id}>
+                {index === 0 && <strong className="rs-update-status">Closing<br />soon</strong>}
+                <time>
+                  {date.day}
+                  <small>{date.month}</small>
+                </time>
+                <div>
+                  <h2>{event.title}</h2>
+                  <p>{event.location || 'Location to be announced'}</p>
+                </div>
               </article>
-            ))}
-          </div>
+            )
+          })}
         </section>
-
-        
       </main>
-
-      <PublicFooter />
     </div>
   )
 }

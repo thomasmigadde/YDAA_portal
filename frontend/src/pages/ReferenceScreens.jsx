@@ -66,6 +66,14 @@ export function eventDateParts(value) {
   }
 }
 
+export function eventCategory(event) {
+  const source = `${event.title || ''} ${event.description || ''}`.toLowerCase()
+  if (/dialogue|dialog|conversation/.test(source)) return 'Dialogue'
+  if (/talk|career|briefing|lecture|panel/.test(source)) return 'Talk'
+  if (/workshop|training|negotiation/.test(source)) return 'Workshop'
+  return 'Event'
+}
+
 export function membershipActionLabel(categoryName) {
   const category = categoryName.toLowerCase()
   if (category.includes('student')) return 'Apply as student'
@@ -74,24 +82,63 @@ export function membershipActionLabel(categoryName) {
   return `Apply for ${categoryName}`
 }
 
-export function PublicHeader() {
+export function PublicHeader({ activePath, memberUser, memberMode = false }) {
+  const location = useLocation()
+  const currentPath = activePath || location.pathname
+  const memberInitials = [
+    memberUser?.first_name?.[0],
+    memberUser?.last_name?.[0],
+  ].filter(Boolean).join('').toUpperCase()
+
   return (
     <header className="rs-public-header">
-      <a className="rs-brand" href="/">
-        <span className="rs-logo">YDAA</span>
-        <strong>Youth Diplomacy<br />Academy of Africa</strong>
-      </a>
+      <Link className="rs-brand" to="/">
+        <img
+          className={`rs-logo-image${['/programmes', '/opportunities', '/events'].includes(currentPath)
+            ? ' rs-programmes-logo-image'
+            : ''}`}
+          src={['/programmes', '/opportunities', '/events'].includes(currentPath)
+            ? '/ydaa-logo-full.jpeg'
+            : '/ydaa-logo.jpeg'}
+          alt="Youth Diplomacy Academy of Africa"
+        />
+      </Link>
 
       <nav aria-label="Main navigation">
-        <Link to="/#about">Home</Link>
-        <Link to="/programmes">Programmes</Link>
-        <Link to="/opportunities">Opportunities</Link>
-        <Link to="/events">Events</Link>
+        {[
+          ['Home', '/#about', '/'],
+          ['Programmes', '/programmes', '/programmes'],
+          ['Opportunities', '/opportunities', '/opportunities'],
+          ['Events', '/events', '/events'],
+        ].map(([label, href, path]) => (
+          <Link
+            to={href}
+            key={label}
+            className={currentPath === path ? 'active' : ''}
+            aria-current={currentPath === path ? 'page' : undefined}
+          >
+            {label}
+          </Link>
+        ))}
       </nav>
 
       <div className="rs-header-actions">
-        <Link className="rs-button rs-button-light" to="/login">Sign in</Link>
-        <Link className="rs-button rs-button-dark" to="/register">Join YDAA</Link>
+        {memberMode || memberUser ? (
+          <>
+            <span className="rs-member-header-avatar" aria-hidden="true">
+              {memberInitials || memberUser?.username?.slice(0, 2).toUpperCase() || 'M'}
+            </span>
+            <span className="rs-member-header-name">
+              {memberUser?.first_name || memberUser?.username || 'Member'}
+            </span>
+            <Link className="rs-button rs-button-light" to="/portal">My dashboard</Link>
+          </>
+        ) : (
+          <>
+            <Link className="rs-button rs-button-light" to="/login">Sign in</Link>
+            <Link className="rs-button rs-button-dark" to="/register">Join YDAA</Link>
+          </>
+        )}
       </div>
     </header>
   )
@@ -114,47 +161,112 @@ export function PublicFooter() {
   )
 }
 
-export function OpportunityCards({ items = [] }) {
+export function OpportunityCards({ items = [], variant = 'default' }) {
   const location = useLocation()
+  const [savedIds, setSavedIds] = useState([])
   const isPortalListing =
-  location.pathname ==='/portal'  ||
+    location.pathname === '/portal' ||
     location.pathname.startsWith('/portal/')
 
   return (
-    <div className="rs-card-grid">
+    <div className={`rs-card-grid${variant === 'directory' ? ' rs-opportunity-directory-grid' : ''}`}>
       {items.map((item) => {
-        const applyPath =
-          `/portal/opportunities/${item.saved_opp_id}/apply`
+        const applyPath = `/portal/opportunities/${item.saved_opp_id}/apply`
+        const category = opportunityCategory(item)
+        const categoryClass = category.toLowerCase().replace(/\s+/g, '-')
+        const saved = savedIds.includes(item.saved_opp_id)
+        const deadlineDate = item.deadline
+          ? new Date(`${item.deadline}T00:00:00`)
+          : null
+        const deadline = deadlineDate && !Number.isNaN(deadlineDate.getTime())
+          ? new Intl.DateTimeFormat('en', {
+              day: 'numeric',
+              month: 'long',
+            }).format(deadlineDate)
+          : null
 
         return (
           <article
-            className="rs-card"
+            className={`rs-card${variant === 'directory' ? ' rs-opportunity-card' : ''}`}
             key={item.saved_opp_id || item.title}
           >
-            {item.poster && (
-              <img
-                className="rs-poster"
-                src={item.poster}
-                alt={`${item.title} poster`}
-                loading="lazy"
-              />
-            )}
-            <span className="rs-tag">{opportunityCategory(item)}</span>
-            <h3>{item.title}</h3>
-            <p>{item.description}</p>
-            {item.opportunity_date && (
-              <p className="rs-opportunity-date">
-                Opportunity date: {item.opportunity_date}
-              </p>
-            )}
-            <p className="rs-deadline">Deadline: {item.deadline}</p>
-
-            {isPortalListing ? (
-              <Link to={applyPath}>Apply</Link>
+            {variant === 'directory' ? (
+              <>
+                <div className={`rs-opportunity-art rs-opportunity-art--${categoryClass}`}>
+                  {item.poster ? (
+                    <img
+                      src={item.poster}
+                      alt={`${item.title} poster`}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="rs-opportunity-art-symbol" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="rs-opportunity-card-content">
+                  <div className="rs-programme-card-meta">
+                    <span className="rs-tag">{category}</span>
+                    <span className="rs-programme-deadline">
+                      {deadline ? `Closes ${deadline}` : 'Open all year'}
+                    </span>
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p>{item.description}</p>
+                  {item.opportunity_date && (
+                    <p className="rs-opportunity-date">
+                      Opportunity date: {item.opportunity_date}
+                    </p>
+                  )}
+                  <div className="rs-programme-card-actions">
+                    {isPortalListing ? (
+                      <Link to={applyPath}>Apply</Link>
+                    ) : (
+                      <Link to="/login" state={{ from: applyPath }}>Apply</Link>
+                    )}
+                    <button
+                      className={`rs-programme-save${saved ? ' is-saved' : ''}`}
+                      type="button"
+                      aria-pressed={saved}
+                      onClick={() =>
+                        setSavedIds((current) =>
+                          saved
+                            ? current.filter((id) => id !== item.saved_opp_id)
+                            : [...current, item.saved_opp_id],
+                        )
+                      }
+                    >
+                      {saved ? 'Saved' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              </>
             ) : (
-              <Link to="/login" state={{ from: applyPath }}>
-                Sign in to apply
-              </Link>
+              <>
+                {item.poster && (
+                  <img
+                    className="rs-poster"
+                    src={item.poster}
+                    alt={`${item.title} poster`}
+                    loading="lazy"
+                  />
+                )}
+                <span className="rs-tag">{category}</span>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+                {item.opportunity_date && (
+                  <p className="rs-opportunity-date">
+                    Opportunity date: {item.opportunity_date}
+                  </p>
+                )}
+                <p className="rs-deadline">Deadline: {item.deadline}</p>
+                {isPortalListing ? (
+                  <Link to={applyPath}>Apply</Link>
+                ) : (
+                  <Link to="/login" state={{ from: applyPath }}>
+                    Sign in to apply
+                  </Link>
+                )}
+              </>
             )}
           </article>
         )
@@ -163,51 +275,249 @@ export function OpportunityCards({ items = [] }) {
   )
 }
 
-export function ProgrammeCards({ items = [], appliedIds = [], onApply, applyingId = null }) {
+const eventFilters = [
+  ['All', ''],
+  ['Workshops', 'Workshop'],
+  ['Talks', 'Talk'],
+  ['Dialogues', 'Dialogue'],
+]
+
+export function EventsDirectory() {
+  const events = useApiList('/api/events/')
   const location = useLocation()
-  const isPortalListing =
-  location.pathname ==='/portal'  ||
-    location.pathname.startsWith('/portal/')
+  const [selectedFilter, setSelectedFilter] = useState('All')
+  const [savedIds, setSavedIds] = useState([])
+  const selectedCategory = eventFilters.find(([label]) => label === selectedFilter)?.[1] || ''
+  const visibleEvents = events.items.filter(
+    (event) => !selectedCategory || eventCategory(event) === selectedCategory,
+  )
+  const isPortalListing = location.pathname.startsWith('/portal/')
+
   return (
-    <div className="rs-card-grid">
+    <>
+      <div className="rs-programmes-heading rs-events-heading">
+        <div>
+          <h1>Events</h1>
+          <p>Meet your chapter in person, or join online.</p>
+        </div>
+        <div className="rs-filter-list" role="group" aria-label="Filter events by type">
+          {eventFilters.map(([label]) => (
+            <button
+              aria-pressed={selectedFilter === label}
+              className={selectedFilter === label ? 'selected' : ''}
+              key={label}
+              onClick={() => setSelectedFilter(label)}
+              type="button"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ListStatus
+        loading={events.loading}
+        error={events.error}
+        hasItems={visibleEvents.length > 0}
+        empty={selectedFilter === 'All'
+          ? 'There are no upcoming events at the moment.'
+          : `There are no ${selectedFilter.toLowerCase()} scheduled right now.`}
+      />
+      <div className="rs-card-grid rs-event-directory-grid">
+        {visibleEvents.map((event) => {
+          const category = eventCategory(event)
+          const date = new Date(`${event.posted_date}T00:00:00`)
+          const dateLabel = Number.isNaN(date.getTime())
+            ? 'Date to be announced'
+            : new Intl.DateTimeFormat('en', {
+                day: 'numeric',
+                month: 'long',
+              }).format(date)
+          const registrationPath = `/portal/events/${event.event_id}/register`
+          const saved = savedIds.includes(event.event_id)
+
+          return (
+            <article className="rs-card rs-event-card" key={event.event_id}>
+              <div className={`rs-event-art rs-event-art--${category.toLowerCase()}`}>
+                {event.poster ? (
+                  <img src={event.poster} alt={`${event.title} poster`} loading="lazy" />
+                ) : (
+                  <span className="rs-event-art-symbol" aria-hidden="true" />
+                )}
+              </div>
+              <div className="rs-event-card-content">
+                <div className="rs-programme-card-meta">
+                  <span className="rs-tag">{category}</span>
+                  <span className="rs-programme-deadline">{dateLabel}</span>
+                </div>
+                <h3>{event.title}</h3>
+                <p>{event.description}</p>
+                {event.location && <p className="rs-event-location">{event.location}</p>}
+                <div className="rs-programme-card-actions">
+                  {isPortalListing ? (
+                    <Link to={registrationPath}>Register</Link>
+                  ) : (
+                    <Link to="/login" state={{ from: registrationPath }}>Register</Link>
+                  )}
+                  <button
+                    className={`rs-programme-save${saved ? ' is-saved' : ''}`}
+                    type="button"
+                    aria-pressed={saved}
+                    onClick={() =>
+                      setSavedIds((current) =>
+                        saved
+                          ? current.filter((id) => id !== event.event_id)
+                          : [...current, event.event_id],
+                      )
+                    }
+                  >
+                    {saved ? 'Saved' : 'Save'}
+                  </button>
+                </div>
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+export function programmeCategory(programme) {
+  const explicitCategory = [
+    programme.category,
+    programme.programme_type,
+    programme.programme_category,
+  ].find((category) => typeof category === 'string' && category.trim())
+  const source = `${explicitCategory || ''} ${programme.title || ''} ${programme.description || ''}`.toLowerCase()
+
+  if (/fellowship|mentor/.test(source)) return 'Fellowship'
+  if (/simulation|model|dialogue|afcfta/.test(source)) return 'Simulation'
+  return 'Training'
+}
+
+export function ProgrammeCards({
+  items = [],
+  appliedIds = [],
+  onApply,
+  applyingId = null,
+  variant = 'default',
+}) {
+  const location = useLocation()
+  const [savedIds, setSavedIds] = useState([])
+  const isPortalListing =
+    location.pathname === '/portal' ||
+    location.pathname.startsWith('/portal/')
+
+  return (
+    <div className={`rs-card-grid${variant === 'directory' ? ' rs-programme-directory-grid' : ''}`}>
       {items.map((programme) => {
-        const applyPath =
-       `/portal/programmes/${programme.programme_id}/apply`
+        const applyPath = `/portal/programmes/${programme.programme_id}/apply`
         const applied = appliedIds.includes(programme.programme_id)
+        const category = programmeCategory(programme)
+        const saved = savedIds.includes(programme.programme_id)
+
         return (
-          <article className="rs-card" key={programme.programme_id}>
-            {programme.poster && (
-              <img
-                className="rs-poster"
-                src={programme.poster}
-                alt={`${programme.title} poster`}
-                loading="lazy"
-              />
+          <article
+            className={`rs-card${variant === 'directory' ? ' rs-programme-card' : ''}`}
+            key={programme.programme_id}
+          >
+            {variant === 'directory' ? (
+              <>
+                <div className={`rs-programme-art rs-programme-art--${category.toLowerCase()}`}>
+                  {programme.poster ? (
+                    <img
+                      src={programme.poster}
+                      alt={`${programme.title} poster`}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="rs-programme-art-symbol" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="rs-programme-card-content">
+                  <div className="rs-programme-card-meta">
+                    <span className="rs-tag">{category}</span>
+                    <span className="rs-programme-deadline">
+                      {programme.end_date
+                        ? `Closes ${new Intl.DateTimeFormat('en', {
+                            day: 'numeric',
+                            month: 'long',
+                          }).format(new Date(`${programme.end_date}T00:00:00`))}`
+                        : 'Open all year'}
+                    </span>
+                  </div>
+                  <h3>{programme.title}</h3>
+                  <p>{programme.description}</p>
+                  <div className="rs-programme-card-actions">
+                    {onApply ? (
+                      <button
+                        type="button"
+                        disabled={applied || applyingId === programme.programme_id}
+                        onClick={() => onApply(programme.programme_id)}
+                      >
+                        {applied
+                          ? 'Application submitted'
+                          : applyingId === programme.programme_id
+                            ? 'Applying...'
+                            : 'Apply'}
+                      </button>
+                    ) : isPortalListing ? (
+                      <Link to={applyPath}>Apply</Link>
+                    ) : (
+                      <Link to="/login" state={{ from: applyPath }}>Apply</Link>
+                    )}
+                    <button
+                      className={`rs-programme-save${saved ? ' is-saved' : ''}`}
+                      type="button"
+                      aria-pressed={saved}
+                      onClick={() =>
+                        setSavedIds((current) =>
+                          saved
+                            ? current.filter((id) => id !== programme.programme_id)
+                            : [...current, programme.programme_id],
+                        )
+                      }
+                    >
+                      {saved ? 'Saved' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {programme.poster && (
+                  <img
+                    className="rs-poster"
+                    src={programme.poster}
+                    alt={`${programme.title} poster`}
+                    loading="lazy"
+                  />
+                )}
+                <span className="rs-tag">Programme</span>
+                <h3>{programme.title}</h3>
+                <p>{programme.description}</p>
+                <p>{programme.start_date} – {programme.end_date}</p>
+                {onApply ? (
+                  <button
+                    type="button"
+                    disabled={applied || applyingId === programme.programme_id}
+                    onClick={() => onApply(programme.programme_id)}
+                  >
+                    {applied
+                      ? 'Application submitted'
+                      : applyingId === programme.programme_id
+                        ? 'Applying...'
+                        : 'Apply'}
+                  </button>
+                ) : isPortalListing ? (
+                  <Link to={applyPath}>Apply</Link>
+                ) : (
+                  <Link to="/login" state={{ from: applyPath }}>
+                    Sign in to apply
+                  </Link>
+                )}
+              </>
             )}
-            <span className="rs-tag">Programme</span>
-            <h3>{programme.title}</h3>
-            <p>{programme.description}</p>
-            <p>{programme.start_date} – {programme.end_date}</p>
-            {onApply ? (
-  // Keep your existing Apply button here.
-                <button
-                  type="button"
-                  disabled={applied || applyingId === programme.programme_id}
-                  onClick={() => onApply(programme.programme_id)}
-                >
-                  {applied
-                    ? 'Application submitted'
-                    : applyingId === programme.programme_id
-                      ? 'Applying...'
-                      : 'Apply'}
-                </button>
-              ) : isPortalListing ? (
-                <Link to={applyPath}>Apply</Link>
-              ) : (
-                <Link to="/login" state={{ from: applyPath }}>
-                  Sign in to apply
-                </Link>
-              )}
           </article>
         )
       })}
@@ -248,7 +558,7 @@ export function EventsAndNews() {
             />
           )}
         {events.items.map((event) => {
-          const date = eventDateParts(event.deadline)
+          const date = eventDateParts(event.posted_date)
           const registrationPath =
             `/portal/events/${event.event_id}/register`
 

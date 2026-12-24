@@ -51,7 +51,7 @@ class CurrentUserSerializer(serializers.ModelSerializer):
 class PublicEventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Events
-        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline','poster')
+        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline', 'poster')
 
 
 class PublicOpportunitySerializer(serializers.ModelSerializer):
@@ -157,7 +157,13 @@ class PublicProgrammeSerializer(serializers.ModelSerializer):
 class AdminMembershipApplicationSerializer(serializers.ModelSerializer):
     applicant_name = serializers.SerializerMethodField()
     applicant_email = serializers.EmailField(source='user_id.email', read_only=True)
+    applicant_address = serializers.CharField(source='user_id.address', read_only=True)
     category_name = serializers.CharField(source='category_id.category_name', read_only=True)
+    category_requires_student_proof = serializers.BooleanField(
+        source='category_id.requires_student_proof',
+        read_only=True,
+    )
+    student_proof_submitted = serializers.SerializerMethodField()
 
     class Meta:
         model = MembershipApplications
@@ -165,7 +171,10 @@ class AdminMembershipApplicationSerializer(serializers.ModelSerializer):
             'application_id',
             'applicant_name',
             'applicant_email',
+            'applicant_address',
             'category_name',
+            'category_requires_student_proof',
+            'student_proof_submitted',
             'status',
             'reviewer_notes',
             'submitted_at',
@@ -175,13 +184,19 @@ class AdminMembershipApplicationSerializer(serializers.ModelSerializer):
             'application_id',
             'applicant_name',
             'applicant_email',
+            'applicant_address',
             'category_name',
+            'category_requires_student_proof',
+            'student_proof_submitted',
             'submitted_at',
             'reviewed_at',
         )
 
     def get_applicant_name(self, application):
         return application.user_id.get_full_name() or application.user_id.username
+
+    def get_student_proof_submitted(self, application):
+        return bool(application.student_proof)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -208,7 +223,7 @@ class UserRoleSerializer(serializers.ModelSerializer):
 class EventSerializer(serializers.ModelSerializer):
     class Meta:
         model = Events
-        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline','poster')
+        fields = ('event_id', 'title', 'description', 'posted_date', 'location', 'deadline', 'poster', 'status')
         read_only_fields = ('event_id',)
 
 
@@ -245,7 +260,7 @@ class EventRegistrationDetailsSerializer(serializers.Serializer):
 class NewsPostSerializer(serializers.ModelSerializer):
     class Meta:
         model = NewsPosts
-        fields = ('news_id', 'title', 'content', 'publication_date', 'author_id')
+        fields = ('news_id', 'title', 'content', 'publication_date', 'author_id', 'status')
         read_only_fields = ('news_id', 'publication_date', 'author_id')
 
 
@@ -303,9 +318,18 @@ class OpportunityApplicationSerializer(serializers.ModelSerializer):
             'application_date',
             'status',
             'notes',
+            'cv',
         )
         read_only_fields = ('application_id', 'opportunity_title', 'user_id', 'application_date', 'status')
+        extra_kwargs = {
+            'cv': {'required': False, 'allow_null': True, 'write_only': True},
+        }
         validators = []
+
+    def validate_cv(self, value):
+        if value and value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError('CV files must be 5 MB or smaller.')
+        return value
 
 
 class AuditLogSerializer(serializers.ModelSerializer):

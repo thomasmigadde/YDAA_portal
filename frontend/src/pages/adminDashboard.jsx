@@ -14,7 +14,14 @@ export function AdminDashboard() {
   const [editingContent, setEditingContent] = useState(null)
   const [contentLoading, setContentLoading] = useState(false)
   const [programmeForm, setProgrammeForm] = useState({ title: '', description: '', start_date: '', end_date: '' ,poster:null})
-  const [eventForm, setEventForm] = useState({ title: '', description: '', posted_date: '', location: '', deadline: '' })
+  const [eventForm, setEventForm] = useState({
+    title: '',
+    description: '',
+    posted_date: '',
+    location: '',
+    deadline: '',
+    status: 'published',
+  })
   const [opportunityForm, setOpportunityForm] = useState({
     title: '',
     description: '',
@@ -28,7 +35,31 @@ export function AdminDashboard() {
   const [message, setMessage] = useState('')
   const [reviewNotes, setReviewNotes] = useState({})
   const [reviewingId, setReviewingId] = useState(null)
+  const [membershipCategories, setMembershipCategories] = useState([])
+  const [categoryLoading, setCategoryLoading] = useState(false)
+  const [categorySaving, setCategorySaving] = useState(false)
+  const [categoryFormOpen, setCategoryFormOpen] = useState(false)
+  const [editingCategoryId, setEditingCategoryId] = useState(null)
+  const [categoryForm, setCategoryForm] = useState({
+    category_name: '',
+    description: '',
+    fee: '',
+    requires_student_proof: false,
+  })
   const publicOpportunities = useApiList('/api/opportunities/')
+
+  async function loadMembershipCategories() {
+    setCategoryLoading(true)
+    setError('')
+    try {
+      const categories = await api.get('/api/admin/membership-categories/')
+      setMembershipCategories(categories)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setCategoryLoading(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -71,6 +102,66 @@ export function AdminDashboard() {
       setError(requestError.message)
     } finally {
       setReviewingId(null)
+    }
+  }
+
+  function openMembershipCategoryForm(category) {
+    setEditingCategoryId(category?.category_id ?? null)
+    setCategoryForm(category
+      ? {
+          category_name: category.category_name,
+          description: category.description,
+          fee: String(category.fee),
+          requires_student_proof: category.requires_student_proof,
+        }
+      : {
+          category_name: '',
+          description: '',
+          fee: '',
+          requires_student_proof: false,
+        })
+    setCategoryFormOpen(true)
+    window.requestAnimationFrame(() => {
+      document.getElementById('membership-category-form')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
+    })
+  }
+
+  function cancelMembershipCategoryEdit() {
+    setEditingCategoryId(null)
+    setCategoryFormOpen(false)
+    setCategoryForm({
+      category_name: '',
+      description: '',
+      fee: '',
+      requires_student_proof: false,
+    })
+  }
+
+  async function saveMembershipCategory(event) {
+    event.preventDefault()
+    const isEditing = Boolean(editingCategoryId)
+    setCategorySaving(true)
+    setError('')
+    setMessage('')
+    try {
+      const path = editingCategoryId
+        ? `/api/admin/membership-categories/${editingCategoryId}/`
+        : '/api/admin/membership-categories/'
+      if (editingCategoryId) {
+        await api.patch(path, categoryForm)
+      } else {
+        await api.post(path, categoryForm)
+      }
+      cancelMembershipCategoryEdit()
+      await loadMembershipCategories()
+      setMessage(`Membership type ${isEditing ? 'updated' : 'created'} successfully.`)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setCategorySaving(false)
     }
   }
 
@@ -176,6 +267,7 @@ export function AdminDashboard() {
         posted_date: item.posted_date,
         location: item.location,
         deadline: item.deadline,
+        status: item.status,
       })
     } else {
       setOpportunityForm({
@@ -192,7 +284,14 @@ export function AdminDashboard() {
   function cancelEdit() {
     setEditingContent(null)
     setProgrammeForm({ title: '', description: '', start_date: '', end_date: '' })
-    setEventForm({ title: '', description: '', posted_date: '', location: '', deadline: '' })
+    setEventForm({
+      title: '',
+      description: '',
+      posted_date: '',
+      location: '',
+      deadline: '',
+      status: 'published',
+    })
     setOpportunityForm({
       title: '', description: '', opportunity_date: '', deadline: '', approval_status: 'published',category:''
     })
@@ -231,11 +330,18 @@ export function AdminDashboard() {
   }
 
   return (
-    <div className="rs-admin">
+    <div className="rs-admin rs-admin-reference">
       <header className="rs-admin-header">
-        <a className="rs-brand" href="/admin"><span className="rs-logo">YDAA</span><strong>Admin console</strong></a>
+        <a className="rs-brand" href="/admin">
+          <img className="rs-logo-image" src="/ydaa-logo-full.jpeg" alt="Youth Diplomacy Academy of Africa" />
+          <strong>Admin console</strong>
+        </a>
         <div className="rs-header-actions">
-          <span>
+          <span className="rs-user-circle" aria-hidden="true">
+            {account?.user?.first_name?.[0] || account?.user?.username?.[0] || 'A'}
+            {account?.user?.last_name?.[0] || ''}
+          </span>
+          <span className="rs-admin-user-name">
             {account?.user?.first_name || account?.user?.username || 'Administrator'}
           </span>
           
@@ -248,7 +354,7 @@ export function AdminDashboard() {
           <nav aria-label="Admin navigation">
             {[
               ['overview', 'Overview'],
-              ['members', 'Members'],
+              ['members', 'Memberships'],
               ['programmes', 'Programmes'],
               ['opportunities', 'Opportunities'],
               ['events', 'Events'],
@@ -263,6 +369,7 @@ export function AdminDashboard() {
                   :id === 'members'
                   ?()=>{
                     setActiveContent('members')
+                    loadMembershipCategories()
                     window.requestAnimationFrame(()=>document.getElementById('members')?.scrollIntoView())
 
                   }
@@ -286,11 +393,30 @@ export function AdminDashboard() {
               {activeContent === 'overview'
                 ? 'Overview'
                 : activeContent === 'members'
-                  ? 'Members'
-                  : `Manage ${activeContent}`}
+                  ? 'Memberships'
+                  : `${activeContent.charAt(0).toUpperCase()}${activeContent.slice(1)}`}
             </h1>
-            {(activeContent === 'overview' || activeContent === 'members') && (
+            {activeContent === 'overview' && (
               <button type="button" onClick={exportApplications}>Download applications</button>
+            )}
+            {activeContent === 'members' && (
+              <button
+                type="button"
+                onClick={() => openMembershipCategoryForm()}
+              >
+                + Add membership type
+              </button>
+            )}
+            {activeContent !== 'overview' && activeContent !== 'members' && activeContent !== 'news' && (
+              <button
+                type="button"
+                onClick={() => document.getElementById(`${activeContent}-content-form`)?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'center',
+                })}
+              >
+                + Add {activeContent === 'opportunities' ? 'opportunity' : activeContent.slice(0, -1)}
+              </button>
             )}
           </div>
 
@@ -303,7 +429,7 @@ export function AdminDashboard() {
           )}
           {message && <p role="status">{message}</p>}
 
-          <div className="rs-metrics">
+          {activeContent !== 'members' && <div className="rs-metrics">
             {[
               ['Active members', summary?.active_members ?? '—', 'Across all chapters'],
               ['New applications', summary?.pending_applications ?? '—', 'Awaiting review'],
@@ -316,10 +442,10 @@ export function AdminDashboard() {
                 <small>{title}</small><strong className="rs-metric-value">{value}</strong><small>{note}</small>
               </article>
             ))}
-          </div>
+          </div>}
 
           {activeContent !== 'overview' && activeContent !== 'members' && (
-            <article className="rs-card rs-content-manager">
+            <article className={`rs-card rs-content-manager${activeContent === 'programmes' ? ' rs-content-manager-programmes' : ''}${activeContent === 'opportunities' ? ' rs-content-manager-opportunities' : ''}${activeContent === 'events' ? ' rs-content-manager-events' : ''}`}>
               <div className="rs-admin-queue-heading">
                 <h2>Manage {activeContent}</h2>
                 <span>{contentLoading ? 'Loading...' : `${activeContent === 'programmes' ? programmes.length : activeContent === 'events' ? events.length : opportunityItems.length} items`}</span>
@@ -327,14 +453,17 @@ export function AdminDashboard() {
 
               {activeContent === 'programmes' && (
                 <>
-                  <form className="rs-content-form" onSubmit={(event) => {
+                  <form id="programmes-content-form" className="rs-content-form rs-programme-content-form" onSubmit={(event) => {
                     event.preventDefault()
                     createContent('programmes', programmeForm, () => setProgrammeForm({
                       title: '', description: '', start_date: '', end_date: '',
                     }))
                   }}>
+                    <div className="rs-content-form-heading">
+                      <h3>{editingContent?.type === 'programmes' ? 'Edit programme' : 'Add programme'}</h3>
+                    </div>
                     <label>
-                      Programme poster (JPG, PNG, or WebP; max 5 MB)
+                      Add a poster, JPG or PNG up to 5 MB
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
@@ -345,23 +474,48 @@ export function AdminDashboard() {
                         }))}
                       />
                     </label>
-                    <input required placeholder="Programme title" value={programmeForm.title} onChange={(event) => setProgrammeForm((current) => ({ ...current, title: event.target.value }))} />
-                    <textarea required placeholder="Programme description" value={programmeForm.description} onChange={(event) => setProgrammeForm((current) => ({ ...current, description: event.target.value }))} />
-                    <label>Start date<input required type="date" value={programmeForm.start_date} onChange={(event) => setProgrammeForm((current) => ({ ...current, start_date: event.target.value }))} /></label>
-                    <label>End date<input required type="date" value={programmeForm.end_date} onChange={(event) => setProgrammeForm((current) => ({ ...current, end_date: event.target.value }))} /></label>
-                    <button type="submit">{editingContent?.type === 'programmes' ? 'Save programme' : 'Add programme'}</button>
+                    <label>
+                      Title
+                      <input required placeholder="Name of the programme" value={programmeForm.title} onChange={(event) => setProgrammeForm((current) => ({ ...current, title: event.target.value }))} />
+                    </label>
+                    <label className="rs-programme-description-field">
+                      Description
+                      <textarea required placeholder="What people will do and learn" value={programmeForm.description} onChange={(event) => setProgrammeForm((current) => ({ ...current, description: event.target.value }))} />
+                    </label>
+                    <label>Starts<input required type="date" value={programmeForm.start_date} onChange={(event) => setProgrammeForm((current) => ({ ...current, start_date: event.target.value }))} /></label>
+                    <label>Ends<input required type="date" value={programmeForm.end_date} onChange={(event) => setProgrammeForm((current) => ({ ...current, end_date: event.target.value }))} /></label>
+                    <button type="submit">{editingContent?.type === 'programmes' ? 'Save programme' : 'Create programme'}</button>
                     {editingContent?.type === 'programmes' && <button type="button" onClick={cancelEdit}>Cancel edit</button>}
                   </form>
-                  <div className="rs-content-list">
-                    {programmes.map((item) => (
-                      <div className="rs-content-row" key={item.programme_id}>
-                        <div><strong>{item.title}</strong><small>{item.start_date} to {item.end_date}</small></div>
-                        <div className="rs-content-actions">
-                          <button type="button" onClick={() => editContent('programmes', item)}>Edit</button>
-                          <button type="button" onClick={() => deleteContent('programmes', 'programme_id', item)}>Delete</button>
+                  <div className="rs-content-list rs-programme-content-list">
+                    <div className="rs-content-list-heading">
+                      <strong>Programme</strong>
+                      <strong>Ends</strong>
+                      <span>Actions</span>
+                    </div>
+                    {programmes.map((item) => {
+                      const endDate = item.end_date
+                        ? new Date(`${item.end_date}T00:00:00`)
+                        : null
+                      const endDateLabel = endDate && !Number.isNaN(endDate.getTime())
+                        ? new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(endDate)
+                        : '—'
+                      return (
+                        <div className="rs-content-row" key={item.programme_id}>
+                          {item.poster ? (
+                            <img className="rs-content-thumbnail" src={item.poster} alt="" loading="lazy" />
+                          ) : (
+                            <span className="rs-content-thumbnail rs-content-thumbnail-empty" aria-hidden="true">Y</span>
+                          )}
+                          <div className="rs-content-row-copy"><strong>{item.title}</strong></div>
+                          <small>{endDateLabel}</small>
+                          <div className="rs-content-actions">
+                            <button type="button" onClick={() => editContent('programmes', item)}>Edit</button>
+                            <button type="button" onClick={() => deleteContent('programmes', 'programme_id', item)}>Delete</button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                     {!contentLoading && programmes.length === 0 && <p>No programmes have been added.</p>}
                   </div>
                 </>
@@ -369,42 +523,91 @@ export function AdminDashboard() {
 
               {activeContent === 'events' && (
                 <>
-                  <form className="rs-content-form" onSubmit={(event) => {
+                  <form id="events-content-form" className="rs-content-form rs-event-content-form" onSubmit={(event) => {
+                    const formElement = event.currentTarget
+                    const status = event.nativeEvent.submitter?.value || eventForm.status
                     event.preventDefault()
-                    createContent('events', eventForm, () => setEventForm({
-                      title: '', description: '', posted_date: '', location: '', deadline: '',
-                    }))
+                    createContent('events', { ...eventForm, status }, () => setEventForm({
+                      title: '',
+                      description: '',
+                      posted_date: '',
+                      location: '',
+                      deadline: '',
+                      status: 'published',
+                    }), formElement)
                   }}>
+                    <div className="rs-content-form-heading">
+                      <h3>{editingContent?.type === 'events' ? 'Edit event' : 'Add event'}</h3>
+                    </div>
                     <label>
-                    Event poster (JPG, PNG, or WebP; max 5 MB)
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      required={!(editingContent?.type === 'programmes' && editingContent.poster)}
-                      onChange={(event) => setEventForm((current) => ({
-                        ...current,
-                        poster: event.target.files?.[0] || null,
-                      }))}
-                    />
-                  </label>
-                    <input required placeholder="Event title" value={eventForm.title} onChange={(event) => setEventForm((current) => ({ ...current, title: event.target.value }))} />
-                    <textarea required placeholder="Event description" value={eventForm.description} onChange={(event) => setEventForm((current) => ({ ...current, description: event.target.value }))} />
-                    <input required placeholder="Location" value={eventForm.location} onChange={(event) => setEventForm((current) => ({ ...current, location: event.target.value }))} />
-                    <label>Posted date<input required type="date" value={eventForm.posted_date} onChange={(event) => setEventForm((current) => ({ ...current, posted_date: event.target.value }))} /></label>
-                    <label>Deadline<input required type="date" value={eventForm.deadline} onChange={(event) => setEventForm((current) => ({ ...current, deadline: event.target.value }))} /></label>
-                    <button type="submit">{editingContent?.type === 'events' ? 'Save event' : 'Add event'}</button>
+                      Add a poster, JPG or PNG up to 5 MB
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        required={editingContent?.type !== 'events'}
+                        onChange={(event) => setEventForm((current) => ({
+                          ...current,
+                          poster: event.target.files?.[0] || null,
+                        }))}
+                      />
+                    </label>
+                    <label>
+                      Title
+                      <input required placeholder="Name of the event" value={eventForm.title} onChange={(event) => setEventForm((current) => ({ ...current, title: event.target.value }))} />
+                    </label>
+                    <label>
+                      Where
+                      <input required placeholder="Place, or Online" value={eventForm.location} onChange={(event) => setEventForm((current) => ({ ...current, location: event.target.value }))} />
+                    </label>
+                    <label className="rs-event-description-field">
+                      Description
+                      <textarea required placeholder="What will happen" value={eventForm.description} onChange={(event) => setEventForm((current) => ({ ...current, description: event.target.value }))} />
+                    </label>
+                    <label>
+                      Event date
+                      <input required type="date" value={eventForm.posted_date} onChange={(event) => setEventForm((current) => ({ ...current, posted_date: event.target.value }))} />
+                    </label>
+                    <label>
+                      Register by
+                      <input required type="date" value={eventForm.deadline} onChange={(event) => setEventForm((current) => ({ ...current, deadline: event.target.value }))} />
+                    </label>
+                    <button type="submit" name="status" value="published">{editingContent?.type === 'events' ? 'Publish changes' : 'Publish'}</button>
+                    <button type="submit" name="status" value="draft">Save as draft</button>
                     {editingContent?.type === 'events' && <button type="button" onClick={cancelEdit}>Cancel edit</button>}
                   </form>
-                  <div className="rs-content-list">
-                    {events.map((item) => (
-                      <div className="rs-content-row" key={item.event_id}>
-                        <div><strong>{item.title}</strong><small>{item.location} · Deadline: {item.deadline}</small></div>
-                        <div className="rs-content-actions">
-                          <button type="button" onClick={() => editContent('events', item)}>Edit</button>
-                          <button type="button" onClick={() => deleteContent('events', 'event_id', item)}>Delete</button>
+                  <div className="rs-content-list rs-event-content-list">
+                    <div className="rs-content-list-heading">
+                      <strong>Event</strong>
+                      <strong>Date</strong>
+                      <strong>Status</strong>
+                      <span>Actions</span>
+                    </div>
+                    {events.map((item) => {
+                      const eventDate = item.posted_date
+                        ? new Date(`${item.posted_date}T00:00:00`)
+                        : null
+                      const eventDateLabel = eventDate && !Number.isNaN(eventDate.getTime())
+                        ? new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(eventDate)
+                        : '—'
+                      return (
+                        <div className="rs-content-row" key={item.event_id}>
+                          {item.poster ? (
+                            <img className="rs-content-thumbnail" src={item.poster} alt="" loading="lazy" />
+                          ) : (
+                            <span className="rs-content-thumbnail rs-content-thumbnail-empty" aria-hidden="true">Y</span>
+                          )}
+                          <div className="rs-content-row-copy"><strong>{item.title}</strong></div>
+                          <small>{eventDateLabel}</small>
+                          <span className={`rs-admin-status rs-admin-status-${item.status}`}>
+                            {item.status === 'draft' ? 'Draft' : 'Published'}
+                          </span>
+                          <div className="rs-content-actions">
+                            <button type="button" onClick={() => editContent('events', item)}>Edit</button>
+                            <button type="button" onClick={() => deleteContent('events', 'event_id', item)}>Delete</button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                     {!contentLoading && events.length === 0 && <p>No events have been added.</p>}
                   </div>
                 </>
@@ -412,14 +615,18 @@ export function AdminDashboard() {
 
               {activeContent === 'opportunities' && (
                 <>
-                  <form className="rs-content-form" 
+                  <form id="opportunities-content-form" className="rs-content-form rs-opportunity-content-form"
                   onSubmit={(event) => {
                       const formElement = event.currentTarget
+                      const status = event.nativeEvent.submitter?.value
                       event.preventDefault()
 
                       createContent(
                         'opportunities',
-                        opportunityForm,
+                        {
+                          ...opportunityForm,
+                          approval_status: status || opportunityForm.approval_status,
+                        },
                         () => setOpportunityForm({
                           title: '',
                           description: '',
@@ -433,8 +640,11 @@ export function AdminDashboard() {
                       )
                     }}
                   >
+                    <div className="rs-content-form-heading">
+                      <h3>{editingContent?.type === 'opportunities' ? 'Edit opportunity' : 'Add opportunity'}</h3>
+                    </div>
                     <label>
-                      Opportunity  poster (JPG, PNG, or WebP; max 5 MB)
+                      Add a poster, JPG or PNG up to 5 MB
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
@@ -445,20 +655,10 @@ export function AdminDashboard() {
                         }))}
                       />
                     </label>
-                    <input required placeholder="Opportunity title" value={opportunityForm.title} onChange={(event) => setOpportunityForm((current) => ({ ...current, title: event.target.value }))} />
-                    <textarea required placeholder="Opportunity description" value={opportunityForm.description} onChange={(event) => setOpportunityForm((current) => ({ ...current, description: event.target.value }))} />
-                    <label>Opportunity date<input required type="date" value={opportunityForm.opportunity_date} onChange={(event) => setOpportunityForm((current) => ({ ...current, opportunity_date: event.target.value }))} /></label>
-                    <label>Deadline<input required type="date" value={opportunityForm.deadline} onChange={(event) => setOpportunityForm((current) => ({ ...current, deadline: event.target.value }))} /></label>
-                    <label>Status
-                      <select value={opportunityForm.approval_status} onChange={(event) => setOpportunityForm((current) => ({ ...current, approval_status: event.target.value }))}>
-                        <option value="published">Published</option>
-                        <option value="pending">Pending</option>
-                        <option value="approved">Approved</option>
-                        <option value="rejected">Rejected</option>
-                      </select>
+                    <label>
+                      Title
+                      <input required placeholder="Name of the opportunity" value={opportunityForm.title} onChange={(event) => setOpportunityForm((current) => ({ ...current, title: event.target.value }))} />
                     </label>
-
-
                     <label>
                       Category
                       <select
@@ -477,19 +677,54 @@ export function AdminDashboard() {
                         <option value="other">Other</option>
                       </select>
                     </label>
-                    <button type="submit">{editingContent?.type === 'opportunities' ? 'Save opportunity' : 'Add opportunity'}</button>
+                    <label className="rs-opportunity-description-field">
+                      Description
+                      <textarea required placeholder="Who it is for and what it offers" value={opportunityForm.description} onChange={(event) => setOpportunityForm((current) => ({ ...current, description: event.target.value }))} />
+                    </label>
+                    <label>Starts<input required type="date" value={opportunityForm.opportunity_date} onChange={(event) => setOpportunityForm((current) => ({ ...current, opportunity_date: event.target.value }))} /></label>
+                    <label>Closes<input required type="date" value={opportunityForm.deadline} onChange={(event) => setOpportunityForm((current) => ({ ...current, deadline: event.target.value }))} /></label>
+                    <button type="submit" name="approval_status" value="published">
+                      {editingContent?.type === 'opportunities' ? 'Save changes' : 'Publish'}
+                    </button>
+                    <button type="submit" name="approval_status" value="pending">Save as draft</button>
                     {editingContent?.type === 'opportunities' && <button type="button" onClick={cancelEdit}>Cancel edit</button>}
                   </form>
-                  <div className="rs-content-list">
-                    {opportunityItems.map((item) => (
-                      <div className="rs-content-row" key={item.saved_opp_id}>
-                        <div><strong>{item.title}</strong><small>Deadline: {item.deadline} · {item.approval_status}</small></div>
-                        <div className="rs-content-actions">
-                          <button type="button" onClick={() => editContent('opportunities', item)}>Edit</button>
-                          <button type="button" onClick={() => deleteContent('opportunities', 'saved_opp_id', item)}>Delete</button>
+                  <div className="rs-content-list rs-programme-content-list rs-opportunity-content-list">
+                    <div className="rs-content-list-heading">
+                      <strong>Opportunity</strong>
+                      <strong>Closes</strong>
+                      <strong>Status</strong>
+                      <span>Actions</span>
+                    </div>
+                    {opportunityItems.map((item) => {
+                      const deadline = item.deadline
+                        ? new Date(`${item.deadline}T00:00:00`)
+                        : null
+                      const deadlineLabel = deadline && !Number.isNaN(deadline.getTime())
+                        ? new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(deadline)
+                        : '—'
+                      const statusLabel = item.approval_status === 'pending'
+                        ? 'Draft'
+                        : item.approval_status
+                      return (
+                        <div className="rs-content-row" key={item.saved_opp_id}>
+                          {item.poster ? (
+                            <img className="rs-content-thumbnail" src={item.poster} alt="" loading="lazy" />
+                          ) : (
+                            <span className="rs-content-thumbnail rs-content-thumbnail-empty" aria-hidden="true">Y</span>
+                          )}
+                          <div className="rs-content-row-copy"><strong>{item.title}</strong></div>
+                          <small>{deadlineLabel}</small>
+                          <span className={`rs-admin-status rs-admin-status-${item.approval_status}`}>
+                            {statusLabel}
+                          </span>
+                          <div className="rs-content-actions">
+                            <button type="button" onClick={() => editContent('opportunities', item)}>Edit</button>
+                            <button type="button" onClick={() => deleteContent('opportunities', 'saved_opp_id', item)}>Delete</button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                     {!contentLoading && opportunityItems.length === 0 && <p>No opportunities have been added.</p>}
                   </div>
                 </>
@@ -497,7 +732,7 @@ export function AdminDashboard() {
             </article>
           )}
 
-          {(activeContent === 'overview' || activeContent === 'members') && (
+          {activeContent === 'overview' && (
           <>
           <article className="rs-card rs-application-queue">
             <div className="rs-admin-queue-heading" id="members">
@@ -520,7 +755,7 @@ export function AdminDashboard() {
                       <td>
                         <textarea
                           aria-label={`Review notes for ${application.applicant_name}`}
-                          value={reviewNotes[application.application_id] ?? application.reviewer_notes}
+                          value={reviewNotes[application.application_id] ?? application.reviewer_notes ?? ''}
                           onChange={(event) => setReviewNotes((current) => ({
                             ...current,
                             [application.application_id]: event.target.value,
@@ -586,6 +821,190 @@ export function AdminDashboard() {
             </section>
           </div>
           </>
+          )}
+
+          {activeContent === 'members' && (
+            <div className="rs-membership-admin-grid">
+              <section className="rs-card rs-membership-review-panel" id="members">
+                <div className="rs-membership-panel-heading">
+                  <div>
+                    <h2>Waiting for your decision</h2>
+                    <p>{visibleApplications.length} application{visibleApplications.length === 1 ? '' : 's'} to review</p>
+                  </div>
+                  <button type="button" onClick={exportApplications}>Download applications</button>
+                </div>
+
+                <div className="rs-membership-review-list">
+                  {visibleApplications.map((application) => {
+                    const initials = application.applicant_name
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((part) => part[0])
+                      .join('')
+                      .toUpperCase()
+                    const proofRequired = application.category_requires_student_proof
+                    const proofSubmitted = application.student_proof_submitted
+                    const proofLabel = proofRequired
+                      ? proofSubmitted ? 'Proof attached' : 'Proof missing'
+                      : 'Complete'
+
+                    return (
+                      <article className="rs-membership-review-card" key={application.application_id}>
+                        <span className="rs-membership-avatar" aria-hidden="true">
+                          {initials || 'M'}
+                        </span>
+                        <div className="rs-membership-applicant">
+                          <strong>{application.applicant_name}</strong>
+                          <span>
+                            {application.category_name}
+                            {application.applicant_address ? `, ${application.applicant_address}` : ''}
+                          </span>
+                          <small>{application.applicant_email}</small>
+                          <details className="rs-membership-review-notes">
+                            <summary>Review notes</summary>
+                            <textarea
+                              aria-label={`Review notes for ${application.applicant_name}`}
+                              value={reviewNotes[application.application_id] ?? application.reviewer_notes}
+                              onChange={(event) => setReviewNotes((current) => ({
+                                ...current,
+                                [application.application_id]: event.target.value,
+                              }))}
+                            />
+                          </details>
+                        </div>
+                        <span className={`rs-membership-proof ${proofRequired && !proofSubmitted ? 'is-missing' : 'is-complete'}`}>
+                          {proofLabel}
+                        </span>
+                        <div className="rs-membership-review-actions">
+                          <button
+                            className="rs-approve"
+                            type="button"
+                            disabled={reviewingId === application.application_id}
+                            onClick={() => reviewApplication(application.application_id, 'approved')}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reviewingId === application.application_id}
+                            onClick={() => reviewApplication(application.application_id, 'more_information')}
+                          >
+                            Ask for more
+                          </button>
+                          <button
+                            className="rs-membership-reject"
+                            type="button"
+                            disabled={reviewingId === application.application_id}
+                            onClick={() => reviewApplication(application.application_id, 'rejected')}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </article>
+                    )
+                  })}
+                  {!loading && visibleApplications.length === 0 && (
+                    <p className="rs-membership-empty">No membership applications are waiting for review.</p>
+                  )}
+                </div>
+              </section>
+
+              <section className="rs-card rs-membership-category-panel" id="memberships">
+                <div className="rs-membership-panel-heading">
+                  <h2>Types and yearly fees</h2>
+                </div>
+
+                {categoryLoading && <p role="status">Loading membership types...</p>}
+                {!categoryLoading && membershipCategories.length === 0 && (
+                  <p>No membership types have been added.</p>
+                )}
+
+                <div className="rs-membership-category-list">
+                  {membershipCategories.map((category) => (
+                    <article className="rs-membership-category-row" key={category.category_id}>
+                      <div>
+                        <strong>{category.category_name}</strong>
+                        <span>
+                          {Number(category.fee) === 0
+                            ? 'By agreement'
+                            : `UGX ${Number(category.fee).toLocaleString('en-UG', { maximumFractionDigits: 0 })}`}
+                        </span>
+                      </div>
+                      <button type="button" onClick={() => openMembershipCategoryForm(category)}>
+                        Edit
+                      </button>
+                    </article>
+                  ))}
+                </div>
+
+                {categoryFormOpen && (
+                  <form
+                    id="membership-category-form"
+                    className="rs-membership-category-form"
+                    onSubmit={saveMembershipCategory}
+                  >
+                    <h3>{editingCategoryId ? 'Edit membership type' : 'Add membership type'}</h3>
+                    <label>
+                      Type name
+                      <input
+                        required
+                        maxLength={100}
+                        value={categoryForm.category_name}
+                        onChange={(event) => setCategoryForm((current) => ({
+                          ...current,
+                          category_name: event.target.value,
+                        }))}
+                      />
+                    </label>
+                    <label>
+                      Description
+                      <textarea
+                        required
+                        value={categoryForm.description}
+                        onChange={(event) => setCategoryForm((current) => ({
+                          ...current,
+                          description: event.target.value,
+                        }))}
+                      />
+                    </label>
+                    <label>
+                      Yearly fee (UGX)
+                      <input
+                        required
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={categoryForm.fee}
+                        onChange={(event) => setCategoryForm((current) => ({
+                          ...current,
+                          fee: event.target.value,
+                        }))}
+                      />
+                    </label>
+                    <label className="rs-membership-proof-toggle">
+                      <input
+                        type="checkbox"
+                        checked={categoryForm.requires_student_proof}
+                        onChange={(event) => setCategoryForm((current) => ({
+                          ...current,
+                          requires_student_proof: event.target.checked,
+                        }))}
+                      />
+                      Requires student proof
+                    </label>
+                    <div className="rs-membership-category-actions">
+                      <button type="submit" disabled={categorySaving}>
+                        {categorySaving ? 'Saving...' : 'Save membership type'}
+                      </button>
+                      <button type="button" onClick={cancelMembershipCategoryEdit}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </section>
+            </div>
           )}
         </main>
       </div>
