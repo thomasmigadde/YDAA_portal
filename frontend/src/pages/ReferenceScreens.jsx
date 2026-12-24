@@ -117,7 +117,8 @@ export function PublicFooter() {
 export function OpportunityCards({ items = [] }) {
   const location = useLocation()
   const isPortalListing =
-    location.pathname.startsWith('/portal/opportunities')
+  location.pathname ==='/portal'  ||
+    location.pathname.startsWith('/portal/')
 
   return (
     <div className="rs-card-grid">
@@ -164,8 +165,9 @@ export function OpportunityCards({ items = [] }) {
 
 export function ProgrammeCards({ items = [], appliedIds = [], onApply, applyingId = null }) {
   const location = useLocation()
-  const isPortalProgrammesPage = 
-     location.pathname.startsWith('/portal/programmes')
+  const isPortalListing =
+  location.pathname ==='/portal'  ||
+    location.pathname.startsWith('/portal/')
   return (
     <div className="rs-card-grid">
       {items.map((programme) => {
@@ -199,7 +201,7 @@ export function ProgrammeCards({ items = [], appliedIds = [], onApply, applyingI
                       ? 'Applying...'
                       : 'Apply'}
                 </button>
-              ) : isPortalProgrammesPage ? (
+              ) : isPortalListing ? (
                 <Link to={applyPath}>Apply</Link>
               ) : (
                 <Link to="/login" state={{ from: applyPath }}>
@@ -223,7 +225,9 @@ export function EventsAndNews() {
   const news = useApiList('/api/news/')
   const navigate = useNavigate()
   const location = useLocation()
-  const isPortalEventsPage = location.pathname.startsWith('/portal/events')
+  const isPortalEventsPage = 
+  location.pathname ==='/portal'  || 
+  location.pathname.startsWith('/portal/')
 
   return (
     <section className="rs-section rs-events-news">
