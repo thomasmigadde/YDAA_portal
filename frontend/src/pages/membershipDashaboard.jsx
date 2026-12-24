@@ -187,7 +187,6 @@ export function MemberDashboard({ mobile = false }) {
     ...programmeApplications.items,
     ...submittedProgrammeApplications,
   ]
-  const totalApplicationCount = membershipApplications.items.length + allProgrammeApplications.length
   const searchTerm = dashboardSearch.trim().toLowerCase()
   const matchesSearch = (...values) => (
     !searchTerm || values.some((value) => String(value || '').toLowerCase().includes(searchTerm))
@@ -209,7 +208,8 @@ export function MemberDashboard({ mobile = false }) {
     <div className={`rs-portal ${mobile ? 'rs-mobile-preview' : ''}`}>
       <header className="rs-portal-header">
         <Link className="rs-brand" to="/portal">
-          <span className="rs-logo">YDAA</span><strong>Member portal</strong>
+          <img className="rs-logo-image" src="/ydaa-logo-full.jpeg" alt="YDAA" />
+          <strong>Member portal</strong>
         </Link>
         <label className="rs-dashboard-search">
           <span className="rs-visually-hidden">Search your dashboard</span>
@@ -248,6 +248,7 @@ export function MemberDashboard({ mobile = false }) {
           <span className="rs-user-circle">
             {member ? `${member.first_name?.[0] || ''}${member.last_name?.[0] || ''}` : 'Y'}
           </span>
+          {member && <span className="rs-header-member-name">{member.first_name}</span>}
           <button className="rs-sign-out" type="button" onClick={signOut}>Sign out</button>
         </div>
       </header>
@@ -292,29 +293,23 @@ export function MemberDashboard({ mobile = false }) {
               {news.error && <p className="rs-portal-news-error" role="alert">{news.error}</p>}
 
               <section className="rs-dashboard-stats" aria-label="Membership overview">
-                <article className="rs-stat-card rs-stat-membership">
-                  <span className="rs-stat-icon" aria-hidden="true">M</span>
-                  <span className="rs-stat-label">Membership</span>
-                  <strong>{membership ? 'Active' : 'Not active'}</strong>
-                  <span className="rs-stat-note">{membership?.category || 'Your YDAA status'}</span>
-                </article>
-                <article className="rs-stat-card rs-stat-applications">
-                  <span className="rs-stat-icon" aria-hidden="true">A</span>
-                  <span className="rs-stat-label">My applications</span>
-                  <strong>{membershipApplications.loading || programmeApplications.loading ? '—' : totalApplicationCount}</strong>
-                  <span className="rs-stat-note">Submitted applications</span>
-                </article>
-                <article className="rs-stat-card rs-stat-opportunities">
-                  <span className="rs-stat-icon" aria-hidden="true">O</span>
-                  <span className="rs-stat-label">Opportunities</span>
-                  <strong>{opportunities.loading ? '—' : opportunities.items.length}</strong>
-                  <span className="rs-stat-note">Available to explore</span>
-                </article>
                 <article className="rs-stat-card rs-stat-programmes">
-                  <span className="rs-stat-icon" aria-hidden="true">P</span>
+                  <span className="rs-stat-icon" aria-hidden="true">▣</span>
                   <span className="rs-stat-label">Programmes</span>
                   <strong>{programmes.loading ? '—' : programmes.items.length}</strong>
-                  <span className="rs-stat-note">Open YDAA programmes</span>
+                  <span className="rs-stat-note">Open now</span>
+                </article>
+                <article className="rs-stat-card rs-stat-opportunities">
+                  <span className="rs-stat-icon" aria-hidden="true">◎</span>
+                  <span className="rs-stat-label">Opportunities</span>
+                  <strong>{opportunities.loading ? '—' : opportunities.items.length}</strong>
+                  <span className="rs-stat-note">Open now</span>
+                </article>
+                <article className="rs-stat-card rs-stat-events">
+                  <span className="rs-stat-icon" aria-hidden="true">▣</span>
+                  <span className="rs-stat-label">Events</span>
+                  <strong>{events.loading ? '—' : events.items.length}</strong>
+                  <span className="rs-stat-note">Coming up</span>
                 </article>
               </section>
 
@@ -550,7 +545,7 @@ export function MemberDashboard({ mobile = false }) {
                     empty="There are no upcoming events at the moment."
                   />
                   {events.items.slice(0, 3).map((event) => {
-                    const date = eventDateParts(event.deadline)
+                    const date = eventDateParts(event.posted_date)
                     return (
                       <article className="rs-member-event-row" key={event.event_id}>
                         <span className="rs-date">

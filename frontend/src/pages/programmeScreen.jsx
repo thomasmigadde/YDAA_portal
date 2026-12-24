@@ -1,31 +1,64 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
 import {
   ListStatus,
   ProgrammeCards,
   PublicFooter,
   PublicHeader,
+  programmeCategory,
   useApiList,
 } from './ReferenceScreens'
 
+const programmeFilters = ['All', 'Fellowships', 'Simulations', 'Trainings']
+
+const categoryByFilter = {
+  Fellowships: 'Fellowship',
+  Simulations: 'Simulation',
+  Trainings: 'Training',
+}
+
 export function ProgrammesScreen() {
   const programmes = useApiList('/api/programmes/')
+  const [activeFilter, setActiveFilter] = useState('All')
+  const visibleProgrammes = programmes.items.filter(
+    (programme) =>
+      activeFilter === 'All' ||
+      programmeCategory(programme) === categoryByFilter[activeFilter],
+  )
 
   return (
-    <div className="rs-site">
-      <PublicHeader />
-      <main className="rs-section rs-tinted">
-        <div className="rs-section-heading">
-          <h1>Programmes</h1>
-          <Link to="/membership">Become a member</Link>
+    <div className="rs-site rs-programmes-site">
+      <PublicHeader activePath="/programmes" />
+      <main className="rs-section rs-programmes-page">
+        <div className="rs-programmes-heading">
+          <div>
+            <h1>Programmes</h1>
+            <p>Run by YDAA. Members apply with one form.</p>
+          </div>
+          <div className="rs-filter-list" aria-label="Filter programmes">
+            {programmeFilters.map((filter) => (
+              <button
+                type="button"
+                key={filter}
+                className={activeFilter === filter ? 'selected' : ''}
+                aria-pressed={activeFilter === filter}
+                onClick={() => setActiveFilter(filter)}
+              >
+                {filter}
+              </button>
+            ))}
+          </div>
         </div>
-        <p>Explore current YDAA programmes and apply through your member portal.</p>
         <ListStatus
           loading={programmes.loading}
           error={programmes.error}
-          hasItems={programmes.items.length > 0}
-          empty="There are no current programmes."
+          hasItems={visibleProgrammes.length > 0}
+          empty={
+            activeFilter === 'All'
+              ? 'There are no current programmes.'
+              : `There are no ${activeFilter.toLowerCase()} programmes right now.`
+          }
         />
-        <ProgrammeCards items={programmes.items} />
+        <ProgrammeCards items={visibleProgrammes} variant="directory" />
       </main>
       <PublicFooter />
     </div>

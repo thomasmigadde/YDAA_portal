@@ -271,6 +271,12 @@ class OpportunityApplications(models.Model):
         default='pending',
     )
     notes = models.TextField(blank=True)
+    cv = models.FileField(
+        upload_to='opportunity-cvs/',
+        blank=True,
+        null=True,
+        validators=[FileExtensionValidator(['pdf', 'doc', 'docx'])],
+    )
 
     class Meta:
         constraints = [
@@ -293,6 +299,11 @@ class Events(models.Model):
     posted_date = models.DateField(blank=False, null=False)
     location = models.CharField(max_length=255, blank=False, null=False)  
     deadline = models.DateField(blank=False, null=False)
+    status = models.CharField(
+        max_length=10,
+        choices=[('draft', 'Draft'), ('published', 'Published')],
+        default='published',
+    )
 
 
 class EventRegistration(models.Model):
@@ -324,6 +335,11 @@ class NewsPosts(models.Model):
     content = models.TextField(blank=False, null=False)
     publication_date = models.DateField(auto_now_add=True)
     author_id = models.ForeignKey(Users, on_delete=models.CASCADE)
+    status = models.CharField(
+        max_length=10,
+        choices=[('draft', 'Draft'), ('published', 'Published')],
+        default='published',
+    )
 
 class Communications(models.Model):
     comm_id = models.AutoField(primary_key=True)

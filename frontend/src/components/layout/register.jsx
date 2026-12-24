@@ -64,56 +64,102 @@ export default function Register({ mode = 'register' }) {
   }
 
   return (
-    <main className="signup-page-container">
-      <form onSubmit={handleSubmit} aria-labelledby="auth-heading">
-        <h1 id="auth-heading">{isLogin ? 'Sign in to YDAA' : 'Create your YDAA account'}</h1>
-        <input
-          name="username"
-          placeholder="Username"
-          autoComplete="username"
-          value={form.username}
-          onChange={updateField}
-          required
+    <main
+      className={`signup-page-container auth-page-container${isLogin ? ' login-page-container' : ' register-page-container'}`}
+    >
+      <form
+        className={isLogin ? 'login-auth-card' : 'register-auth-card'}
+        onSubmit={handleSubmit}
+        aria-labelledby="auth-heading"
+      >
+        <img
+          className={`login-brand-image${isLogin ? '' : ' register-brand-image'}`}
+          src="/ydaa-logo-full.jpeg"
+          alt="Youth Diplomacy Academy of Africa"
         />
-
-        {!isLogin && (
+        <h1 id="auth-heading">
+          {isLogin ? 'Welcome back' : 'Create your account'}
+        </h1>
+        {!isLogin && <p className="register-intro">You choose your membership after this.</p>}
+        {isLogin ? (
           <>
+            <label htmlFor="auth-username">Username</label>
             <input
-              name="email"
-              type="email"
-              placeholder="Email"
-              autoComplete="email"
-              value={form.email}
+              id="auth-username"
+              name="username"
+              placeholder="Username"
+              autoComplete="username"
+              value={form.username}
               onChange={updateField}
               required
             />
+          </>
+        ) : (
+          <>
+            <label htmlFor="auth-username">Username</label>
             <input
-              name="first_name"
-              placeholder="First name"
-              autoComplete="given-name"
-              value={form.first_name}
+              id="auth-username"
+              name="username"
+              placeholder="Choose a username"
+              autoComplete="username"
+              value={form.username}
               onChange={updateField}
               required
             />
-            <input
-              name="last_name"
-              placeholder="Last name"
-              autoComplete="family-name"
-              value={form.last_name}
-              onChange={updateField}
-              required
-            />
-            <label className="signup-phone-field" htmlFor="phone_number">
-              Phone number
-              <div className="signup-phone-input">
-                <select aria-label="Country calling code" defaultValue="+256">
+
+            <div className="register-name-fields">
+              <label htmlFor="first_name">
+                First name
+                <input
+                  id="first_name"
+                  name="first_name"
+                  placeholder="First name"
+                  autoComplete="given-name"
+                  value={form.first_name}
+                  onChange={updateField}
+                  required
+                />
+              </label>
+              <label htmlFor="last_name">
+                Last name
+                <input
+                  id="last_name"
+                  name="last_name"
+                  placeholder="Last name"
+                  autoComplete="family-name"
+                  value={form.last_name}
+                  onChange={updateField}
+                  required
+                />
+              </label>
+            </div>
+            <label htmlFor="auth-email">
+              Email
+              <input
+                id="auth-email"
+                name="email"
+                type="email"
+                placeholder="you@example.org"
+                autoComplete="email"
+                value={form.email}
+                onChange={updateField}
+                required
+              />
+            </label>
+            <div className="register-form-grid">
+              <label htmlFor="country_code">
+                Country code
+                <select id="country_code" aria-label="Country calling code" defaultValue="+256">
                   <option value="+256">Uganda (+256)</option>
                 </select>
+              </label>
+              <label htmlFor="phone_number">
+                Phone number
                 <input
                   id="phone_number"
                   name="phone_number"
                   type="tel"
-                  placeholder="7XXXXXXXX"
+                  placeholder="7XX XXX XXX"
                   autoComplete="tel-national"
                   inputMode="numeric"
                   pattern="7[0-9]{8}"
@@ -123,78 +169,88 @@ export default function Register({ mode = 'register' }) {
                   onChange={updateField}
                   required
                 />
-              </div>
-            </label>
-
-            <label>
-              Account category
-
-              <select
-              name ="account_type"
-              value = {form.account_type}
-              onChange={updateField}
-              required
-              >
-                <option value = "individual" >Individual</option>
-                <option value = "partner" >Partner</option>
+              </label>
+              <label htmlFor="account_type">
+                Joining as
+                <select
+                  id="account_type"
+                  name="account_type"
+                  value={form.account_type}
+                  onChange={updateField}
+                  required
+                >
+                  <option value="individual">Individual</option>
+                  <option value="partner">Partner</option>
                 </select>
-            </label>
-            <input
-              name="address"
-              placeholder="Address"
-              autoComplete="street-address"
-              value={form.address}
-              onChange={updateField}
-              required
-            />
+              </label>
+              <label htmlFor="address">
+                Town or city
+                <input
+                  id="address"
+                  name="address"
+                  placeholder="Kampala"
+                  autoComplete="address-level2"
+                  value={form.address}
+                  onChange={updateField}
+                  required
+                />
+              </label>
+            </div>
           </>
         )}
-       <div className = "signup-password-field">
-        <input
-          name="password"
-          type={showPassword?'text' :"Password"}
-          placeholder='Password'
-          autoComplete={isLogin ? 'current-password' : 'new-password'}
-          value={form.password}
-          onChange={updateField}
-          required
-        />
-        <button
-        type = 'button'
-        onClick = {() => setShowPassword((visible) => !visible)}
-        aria-label = {showPassword ? 'Hide password': 'Show password'}
-        aria-pressed = {showPassword} >
-          {showPassword?'Hide':'Show'}
-        </button>
-        </div>
-
-        {!isLogin && (
-         <div className="signup-password-field">
+        <label htmlFor="auth-password">Password</label>
+        <div className="signup-password-field">
           <input
-            name="password_confirm"
-            type={showPasswordConfirm ? 'text' : 'password'}
-            placeholder="Confirm password"
-            autoComplete="new-password"
-            value={form.password_confirm}
+            id="auth-password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            placeholder="Password"
+            autoComplete={isLogin ? 'current-password' : 'new-password'}
+            value={form.password}
             onChange={updateField}
             required
           />
           <button
             type="button"
-            onClick={() => setShowPasswordConfirm((visible) => !visible)}
-            arial-label={showPasswordConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
-            arial-pressed={showPasswordConfirm}
+            onClick={() => setShowPassword((visible) => !visible)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-pressed={showPassword}
           >
-            {showPasswordConfirm ? 'Hide' : 'Show'}
+            {showPassword ? 'Hide' : 'Show'}
           </button>
         </div>
+
+        {!isLogin && (
+          <>
+            <label htmlFor="auth-password-confirm">Confirm password</label>
+            <div className="signup-password-field">
+              <input
+                id="auth-password-confirm"
+                name="password_confirm"
+                type={showPasswordConfirm ? 'text' : 'password'}
+                placeholder="Confirm password"
+                autoComplete="new-password"
+                value={form.password_confirm}
+                onChange={updateField}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasswordConfirm((visible) => !visible)}
+                aria-label={showPasswordConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
+                aria-pressed={showPasswordConfirm}
+              >
+                {showPasswordConfirm ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          </>
         )}
 
         {error && <p role="alert">{error}</p>}
         <button type="submit" disabled={loading}>
           {loading
             ? isLogin ? 'Signing in...' : 'Creating account...'
-            : isLogin ? 'Sign in' : 'Join YDAA'}
+            : isLogin ? 'Sign in' : 'Create my account'}
         </button>
         <p>
           {isLogin ? 'New to YDAA? ' : 'Already have an account? '}
@@ -203,6 +259,22 @@ export default function Register({ mode = 'register' }) {
           </Link>
         </p>
       </form>
+      {!isLogin && (
+        <div className="login-hero-art register-hero-art">
+          <img
+            src="/ydaa-globe-art.jpg"
+            alt="Illustration of the globe with Africa at its center"
+          />
+        </div>
+      )}
+      {isLogin && (
+        <div className="login-hero-art">
+          <img
+            src="/ydaa-globe-art.jpg"
+            alt="Illustration of the globe with Africa at its center"
+          />
+        </div>
+      )}
     </main>
   )
 }

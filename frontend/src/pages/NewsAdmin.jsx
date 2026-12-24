@@ -5,6 +5,7 @@ import { api } from '../api/api'
 const EMPTY_FORM = {
   title: '',
   content: '',
+  status: 'published',
 }
 
 export default function NewsAdmin() {
@@ -17,6 +18,7 @@ export default function NewsAdmin() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [searchTerm, setSearchTerm] = useState('')
 
   async function loadNews() {
     setLoading(true)
@@ -46,7 +48,7 @@ export default function NewsAdmin() {
 
   function resetForm() {
     setEditingId(null)
-    setForm(EMPTY_FORM)
+    setForm({ ...EMPTY_FORM })
   }
 
   function editNews(item) {
@@ -54,29 +56,30 @@ export default function NewsAdmin() {
     setForm({
       title: item.title,
       content: item.content,
+      status: item.status,
     })
     setMessage('')
     setError('')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   async function submitNews(event) {
     event.preventDefault()
+    const status = event.nativeEvent.submitter?.value || form.status
     setSaving(true)
     setError('')
     setMessage('')
 
     try {
+      const payload = { ...form, status }
+
       if (editingId) {
-        await api.patch(
-          `/api/admin/news/${editingId}/`,
-          form,
-        )
-        setMessage('News post updated successfully.')
+        await api.patch(`/api/admin/news/${editingId}/`, payload)
       } else {
-        await api.post('/api/admin/news/', form)
-        setMessage('News post published successfully.')
+        await api.post('/api/admin/news/', payload)
       }
 
+      setMessage(status === 'draft' ? 'Draft saved.' : 'Story published.')
       resetForm()
       await loadNews()
     } catch (requestError) {
@@ -113,20 +116,36 @@ export default function NewsAdmin() {
     }
   }
 
+  const filteredNews = newsItems.filter((item) => {
+    const query = searchTerm.trim().toLowerCase()
+    return !query || `${item.title} ${item.content}`.toLowerCase().includes(query)
+  })
+
   return (
-    <div className="rs-admin">
+    <div className="rs-admin rs-admin-reference rs-news-admin">
       <header className="rs-admin-header">
         <Link className="rs-brand" to="/admin">
-          <span className="rs-logo">YDAA</span>
+          <img
+            className="rs-logo-image"
+            src="/ydaa-logo-full.jpeg"
+            alt="Youth Diplomacy Academy of Africa"
+          />
           <strong>Admin console</strong>
         </Link>
 
         <div className="rs-header-actions">
-          <button
-            className="rs-sign-out"
-            type="button"
-            onClick={signOut}
-          >
+          <label className="rs-news-search">
+            <span aria-hidden="true">⌕</span>
+            <input
+              aria-label="Search stories"
+              placeholder="Search stories"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+            />
+          </label>
+          <span className="rs-user-circle" aria-hidden="true">A</span>
+          <span className="rs-admin-user-name">Administrator</span>
+          <button className="rs-sign-out" type="button" onClick={signOut}>
             Sign out
           </button>
         </div>
@@ -142,98 +161,102 @@ export default function NewsAdmin() {
 
         <main className="rs-admin-main">
           <div className="rs-section-heading">
-            <h1>{editingId ? 'Edit news post' : 'Publish news'}</h1>
-            <Link to="/admin">Back to dashboard</Link>
+            <h1>News</h1>
           </div>
 
-          {error && <p role="alert">{error}</p>}
-          {message && <p role="status">{message}</p>}
+          {error && <p className="rs-news-message rs-news-error" role="alert">{error}</p>}
+          {message && <p className="rs-news-message" role="status">{message}</p>}
 
-          <section className="rs-card rs-content-manager">
-            <form
-              className="rs-content-form"
-              onSubmit={submitNews}
-            >
+          <div className="rs-news-editor-grid">
+            <form className="rs-card rs-news-editor" onSubmit={submitNews}>
+              <h2>{editingId ? 'Edit story' : 'Write a story'}</h2>
+
               <label>
-                News headline
+                Headline
                 <input
                   name="title"
                   value={form.title}
                   onChange={updateField}
                   maxLength={100}
                   required
-                  placeholder="Enter a clear news headline"
+                  placeholder="A clear, short headline"
                 />
               </label>
 
               <label>
-                News content
+                Story
                 <textarea
                   name="content"
                   value={form.content}
                   onChange={updateField}
                   required
-                  placeholder="Enter the complete news article"
+                  placeholder="Write the full story here"
                 />
               </label>
 
-              <button type="submit" disabled={saving}>
-                {saving
-                  ? 'Saving...'
-                  : editingId
-                    ? 'Update news'
-                    : 'Publish news'}
-              </button>
-
-              {editingId && (
-                <button type="button" onClick={resetForm}>
-                  Cancel editing
+              <div className="rs-news-form-actions">
+                <button name="status" value="published" type="submit" disabled={saving}>
+                  {saving ? 'Saving...' : 'Publish story'}
                 </button>
-              )}
+                <button name="status" value="draft" type="submit" disabled={saving}>
+                  Save as draft
+                </button>
+                {editingId && (
+                  <button type="button" onClick={resetForm}>
+                    Cancel edit
+                  </button>
+                )}
+              </div>
             </form>
-          </section>
 
-          <section className="rs-card">
-            <h2>Published news</h2>
+            <aside className="rs-card rs-news-preview">
+              <div className="rs-news-preview-art" aria-hidden="true" />
+              <div className="rs-news-preview-copy">
+                <small>How members will see it</small>
+                <h2>{form.title || 'Your headline appears here'}</h2>
+                <p>
+                  {form.content || 'Start writing, and this preview changes as you type.'}
+                </p>
+              </div>
+            </aside>
+          </div>
 
-            {loading && <p role="status">Loading news...</p>}
+          <section className="rs-card rs-news-stories">
+            <h2>Stories</h2>
 
-            {!loading && newsItems.length === 0 && (
-              <p>No news posts have been published yet.</p>
+            {loading && <p role="status">Loading stories...</p>}
+            {!loading && filteredNews.length === 0 && (
+              <p>{searchTerm ? 'No matching stories found.' : 'No stories have been created yet.'}</p>
             )}
 
-            <div className="rs-content-list">
-              {newsItems.map((item) => (
-                <article
-                  className="rs-content-row"
-                  key={item.news_id}
-                >
-                  <div>
+            {filteredNews.map((item) => {
+              const date = item.publication_date
+                ? new Date(`${item.publication_date}T00:00:00`)
+                : null
+              const dateLabel = date && !Number.isNaN(date.getTime())
+                ? new Intl.DateTimeFormat('en', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  }).format(date)
+                : '—'
+
+              return (
+                <article className="rs-news-story-row" key={item.news_id}>
+                  <div className="rs-news-story-copy">
                     <strong>{item.title}</strong>
-                    <small>
-                      Published {item.publication_date}
-                    </small>
-                    <p>{item.content}</p>
+                    <small>{dateLabel}</small>
                   </div>
-
+                  <span className={`rs-news-status rs-news-status-${item.status}`}>
+                    {item.status === 'draft' ? 'Draft' : 'Published'}
+                  </span>
                   <div className="rs-content-actions">
-                    <button
-                      type="button"
-                      onClick={() => editNews(item)}
-                    >
-                      Edit
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => deleteNews(item)}
-                    >
-                      Delete
-                    </button>
+                    <button type="button" onClick={() => editNews(item)}>Edit</button>
+                    <button type="button" onClick={() => deleteNews(item)}>Delete</button>
                   </div>
                 </article>
-              ))}
-            </div>
+              )
+            })}
           </section>
         </main>
       </div>

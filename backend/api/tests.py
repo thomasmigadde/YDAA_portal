@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
@@ -8,11 +9,13 @@ from .models import (
     Events,
     InAppNotification,
     MembershipCategories,
+    MembershipApplications,
     OpportunityApplications,
     Opportunities,
     Users,
     phone_validator,
 )
+from .serializers import AdminMembershipApplicationSerializer
 
 
 class UgandaPhoneNumberValidationTests(SimpleTestCase):
@@ -65,6 +68,7 @@ class AdminContentApiTests(APITestCase):
             'deadline': '2027-02-01',
         }, format='json')
         self.assertEqual(event.status_code, 201)
+        self.assertEqual(event.data['status'], 'published')
         updated_event = self.client.patch(
             f"/api/admin/events/{event.data['event_id']}/",
             {'location': 'Entebbe'},
@@ -110,6 +114,64 @@ class AdminContentApiTests(APITestCase):
         response = self.client.get('/api/admin/programmes/')
         self.assertEqual(response.status_code, 403)
 
+    def test_admin_can_create_event_as_draft_and_publish_it(self):
+        event = self.client.post('/api/admin/events/', {
+            'title': 'Draft symposium',
+            'description': 'A symposium in preparation.',
+            'posted_date': '2027-01-01',
+            'location': 'Online',
+            'deadline': '2027-02-01',
+            'status': 'draft',
+        }, format='json')
+        self.assertEqual(event.status_code, 201)
+        self.assertEqual(event.data['status'], 'draft')
+
+        published_event = self.client.patch(
+            f"/api/admin/events/{event.data['event_id']}/",
+            {'status': 'published'},
+            format='json',
+        )
+        self.assertEqual(published_event.status_code, 200)
+        self.assertEqual(published_event.data['status'], 'published')
+
+    def test_admin_can_save_news_as_draft_and_publish_it(self):
+        news = self.client.post('/api/admin/news/', {
+            'title': 'Draft news story',
+            'content': 'This story is not public yet.',
+            'status': 'draft',
+        }, format='json')
+        self.assertEqual(news.status_code, 201)
+        self.assertEqual(news.data['status'], 'draft')
+
+        published_news = self.client.patch(
+            f"/api/admin/news/{news.data['news_id']}/",
+            {'status': 'published'},
+            format='json',
+        )
+        self.assertEqual(published_news.status_code, 200)
+        self.assertEqual(published_news.data['status'], 'published')
+
+    def test_public_news_api_does_not_return_drafts(self):
+        draft = self.client.post('/api/admin/news/', {
+            'title': 'Private draft story',
+            'content': 'This should remain hidden.',
+            'status': 'draft',
+        }, format='json')
+        published = self.client.post('/api/admin/news/', {
+            'title': 'Public news story',
+            'content': 'This story is public.',
+            'status': 'published',
+        }, format='json')
+        self.assertEqual(draft.status_code, 201)
+        self.assertEqual(published.status_code, 201)
+
+        response = self.client.get('/api/news/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item['news_id'] for item in response.data],
+            [published.data['news_id']],
+        )
+
     def test_admin_can_edit_membership_category_requirements_and_fee(self):
         category = MembershipCategories.objects.create(
             category_name='Student membership',
@@ -139,6 +201,43 @@ class AdminContentApiTests(APITestCase):
         self.assertFalse(response.data['requires_chapter'])
         self.assertTrue(response.data['requires_student_proof'])
 
+    def test_membership_review_serializer_exposes_review_card_data(self):
+        category = MembershipCategories.objects.create(
+            category_name='Proof-required membership',
+            description='Membership that requires student proof.',
+            fee='0.00',
+            requires_student_proof=True,
+        )
+        application = MembershipApplications.objects.create(
+            user_id=self.admin,
+            category_id=category,
+        )
+
+        data = AdminMembershipApplicationSerializer(application).data
+
+        self.assertEqual(data['applicant_address'], self.admin.address)
+        self.assertEqual(data['category_name'], category.category_name)
+        self.assertTrue(data['category_requires_student_proof'])
+        self.assertFalse(data['student_proof_submitted'])
+
+    def test_admin_can_create_and_edit_membership_types(self):
+        created = self.client.post('/api/admin/membership-categories/', {
+            'category_name': 'Annual member',
+            'description': 'Annual membership category.',
+            'fee': '20000.00',
+            'requires_student_proof': False,
+        }, format='json')
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data['category_name'], 'Annual member')
+
+        updated = self.client.patch(
+            f"/api/admin/membership-categories/{created.data['category_id']}/",
+            {'fee': '25000.00'},
+            format='json',
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.data['fee'], '25000.00')
+
     def test_visitor_cannot_register_for_an_event_without_signing_in(self):
         event = Events.objects.create(
             title='Public event',
@@ -151,6 +250,34 @@ class AdminContentApiTests(APITestCase):
         response = self.client.post(f'/api/events/{event.event_id}/register/', {}, format='json')
         self.assertIn(response.status_code, (401, 403))
         self.assertEqual(EventRegistration.objects.filter(event_id=event).count(), 0)
+
+    def test_draft_events_are_hidden_from_public_list_and_registration(self):
+        draft = Events.objects.create(
+            title='Private planning session',
+            description='An event that is not ready to publish.',
+            posted_date='2027-01-01',
+            location='Kampala',
+            deadline='2027-02-01',
+            status='draft',
+        )
+        public = Events.objects.create(
+            title='Public conference',
+            description='An upcoming public event.',
+            posted_date='2027-01-02',
+            location='Kampala',
+            deadline='2027-02-02',
+        )
+
+        response = self.client.get('/api/events/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([event['event_id'] for event in response.data], [public.event_id])
+
+        registration = self.client.post(
+            f'/api/events/{draft.event_id}/register/',
+            {},
+            format='json',
+        )
+        self.assertEqual(registration.status_code, 404)
 
     def test_signed_in_event_registration_requires_and_saves_attendee_details(self):
         event = Events.objects.create(
@@ -209,6 +336,46 @@ class AdminContentApiTests(APITestCase):
             'opportunity_id': opportunity.saved_opp_id,
         }, format='json')
         self.assertEqual(duplicate.status_code, 409)
+
+    def test_signed_in_user_can_upload_a_cv_with_an_opportunity_application(self):
+        opportunity = Opportunities.objects.create(
+            user_id=self.admin,
+            title='CV fellowship',
+            description='An opportunity accepting applications.',
+            category='fellowship',
+            opportunity_date='2026-01-01',
+            deadline='2027-01-01',
+            approved_by=self.admin.username,
+            approval_status='published',
+        )
+        for filename, content in (
+            ('resume.exe', b'not a supported document'),
+            ('large.pdf', b'x' * (5 * 1024 * 1024 + 1)),
+        ):
+            invalid_upload = self.client.post('/api/opportunity-applications/', {
+                'opportunity_id': opportunity.saved_opp_id,
+                'cv': SimpleUploadedFile(filename, content),
+            }, format='multipart')
+            self.assertEqual(invalid_upload.status_code, 400)
+
+        response = self.client.post('/api/opportunity-applications/', {
+            'opportunity_id': opportunity.saved_opp_id,
+            'notes': 'I am interested in applying.',
+            'cv': SimpleUploadedFile(
+                'resume.pdf',
+                b'%PDF-1.4 test document',
+                content_type='application/pdf',
+            ),
+        }, format='multipart')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertNotIn('cv', response.data)
+        application = OpportunityApplications.objects.get(
+            user_id=self.admin,
+            opportunity_id=opportunity,
+        )
+        self.assertTrue(application.cv.name.endswith('resume.pdf'))
+        self.addCleanup(application.cv.delete, save=False)
 
 
 class MessagingApiTests(APITestCase):

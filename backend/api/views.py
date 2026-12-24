@@ -108,7 +108,9 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         .select_related("category_id")
         .order_by("-start_date")[:5]
     )
-    latest_news_posts = NewsPosts.objects.order_by("-publication_date")[:5]
+    latest_news_posts = NewsPosts.objects.filter(
+        status="published",
+    ).order_by("-publication_date")[:5]
     my_opportunities = Opportunities.objects.filter(
         user_id=user,
         opportunity_date__lte=today,
@@ -186,7 +188,10 @@ def user_news_posts(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def user_events(request: HttpRequest) -> HttpResponse:
-    events = Events.objects.filter(deadline__gte=timezone.localdate()).order_by("posted_date")
+    events = Events.objects.filter(
+        deadline__gte=timezone.localdate(),
+        status='published',
+    ).order_by("posted_date")
     context = {
         "user": request.user,
         "events": events,
@@ -425,7 +430,10 @@ def logout_view(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def public_events(request):
-    events = Events.objects.filter(deadline__gte=timezone.localdate()).order_by('posted_date')
+    events = Events.objects.filter(
+        deadline__gte=timezone.localdate(),
+        status='published',
+    ).order_by('posted_date')
     return Response(PublicEventSerializer(events, many=True).data)
 
 
@@ -444,7 +452,9 @@ def public_opportunities(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def public_news(request):
-    news_posts = NewsPosts.objects.order_by('-publication_date')[:10]
+    news_posts = NewsPosts.objects.filter(
+        status='published',
+    ).order_by('-publication_date')[:10]
     return Response(PublicNewsSerializer(news_posts, many=True).data)
 
 
@@ -750,6 +760,7 @@ def register_for_event(request, event_id):
         Events,
         event_id=event_id,
         deadline__gte=timezone.localdate(),
+        status='published',
     )
     serializer = EventRegistrationDetailsSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
