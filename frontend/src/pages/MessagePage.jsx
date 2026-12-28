@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { FaMessage, FaPaperPlane } from 'react-icons/fa6'
 import { api } from '../api/api'
 import '../CSS/messages.css'
 
@@ -172,7 +173,7 @@ const [recommendationsLoading, setRecommendationsLoading] = useState(false)
   }
 
   return (
-    <main className="messages-page">
+    <main className="messages-page messages-page-chat">
       <header className="messages-header">
         <div>
           <p className="messages-eyebrow">YDAA MEMBER PORTAL</p>
@@ -304,7 +305,10 @@ const [recommendationsLoading, setRecommendationsLoading] = useState(false)
                 <span className="messages-avatar">
                   {selectedMember.name.slice(0, 1).toUpperCase()}
                 </span>
-                <h2>{selectedMember.name}</h2>
+                <div>
+                  <h2>{selectedMember.name}</h2>
+                  <p>{selectedMember.account_type || 'YDAA member'}</p>
+                </div>
               </header>
               <div className="messages-thread" aria-live="polite">
                 {loading && <p role="status">Loading your inbox...</p>}
@@ -333,14 +337,18 @@ const [recommendationsLoading, setRecommendationsLoading] = useState(false)
                   onChange={(event) => setDraft(event.target.value)}
                   required
                 />
-                <button type="submit" disabled={sending || !draft.trim()}>
-                  {sending ? 'Sending...' : 'Send'}
+                <button
+                  type="submit"
+                  aria-label={sending ? 'Sending message' : 'Send message'}
+                  disabled={sending || !draft.trim()}
+                >
+                  <FaPaperPlane aria-hidden="true" />
                 </button>
               </form>
             </>
           ) : (
             <div className="messages-empty">
-              <span aria-hidden="true">✉</span>
+              <FaMessage aria-hidden="true" />
               <h2>Your messages</h2>
               <p>Choose a recent conversation or search for a YDAA member.</p>
             </div>

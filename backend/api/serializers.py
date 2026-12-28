@@ -39,6 +39,10 @@ class CurrentUserSerializer(serializers.ModelSerializer):
             'member_id',
             'account_type',
             'cv',
+            'can_offer',
+            'looking_for',
+            'recommendation_opt_in',
+            'photo',
         )
         read_only_fields = ('id', 'username', 'email', 'member_id','account_type')
 

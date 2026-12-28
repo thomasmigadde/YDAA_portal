@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { PublicHeader, useApiList, eventDateParts } from './ReferenceScreens'
+import { PublicFooter, PublicHeader, useApiList, eventDateParts } from './ReferenceScreens'
 
 export function HomeScreen() {
   const events = useApiList('/api/events/')
@@ -7,7 +7,8 @@ export function HomeScreen() {
 
   return (
     <div className="rs-site rs-home-page">
-      <PublicHeader />
+      <PublicHeader  activePath="/"
+      />
 
       <main>
         <section className="rs-hero" id="about">
@@ -20,7 +21,7 @@ export function HomeScreen() {
             </p>
             <div className="rs-actions">
               <Link className="rs-button rs-button-gold" to="/register">Become a member</Link>
-              <Link className="rs-button rs-button-outline" to="/membership">See our programmes</Link>
+              <Link className="rs-button rs-button-outline" to="/membership">See our membership plans</Link>
             </div>
           </div>
           <div className="rs-hero-art" aria-label="Africa and youth diplomacy">
@@ -28,27 +29,12 @@ export function HomeScreen() {
             <img src="/ydaa-globe-art.jpg" alt="Illustration of the globe with Africa at its center" />
             <div className="rs-hero-landscape" aria-hidden="true" />
           </div>
+          <PublicFooter />
         </section>
-
-        <section className="rs-home-updates" aria-label="Upcoming activities">
-          {upcomingEvents.map((event, index) => {
-            const date = eventDateParts(event.posted_date)
-            return (
-              <article className="rs-update-card" key={event.event_id}>
-                {index === 0 && <strong className="rs-update-status">Closing<br />soon</strong>}
-                <time>
-                  {date.day}
-                  <small>{date.month}</small>
-                </time>
-                <div>
-                  <h2>{event.title}</h2>
-                  <p>{event.location || 'Location to be announced'}</p>
-                </div>
-              </article>
-            )
-          })}
-        </section>
+        
       </main>
+
+      
     </div>
   )
 }

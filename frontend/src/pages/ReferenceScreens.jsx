@@ -2,6 +2,21 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api/api'
 import '../CSS/referenceScreens.css'
+import {
+  FaWhatsapp,
+  FaXTwitter,
+  FaTiktok,
+  FaYoutube,
+  }  from 'react-icons/fa6'
+
+import {
+  FaHouse,
+FaBriefcase,
+FaGraduationCap,
+FaClipboardList,
+FaCalendarDays,
+FaIdCard,
+FaUser,}  from 'react-icons/fa6'  
 
 
 
@@ -94,12 +109,11 @@ export function PublicHeader({ activePath, memberUser, memberMode = false }) {
     <header className="rs-public-header">
       <Link className="rs-brand" to="/">
         <img
-          className={`rs-logo-image${['/programmes', '/opportunities', '/events'].includes(currentPath)
-            ? ' rs-programmes-logo-image'
-            : ''}`}
-          src={['/programmes', '/opportunities', '/events'].includes(currentPath)
-            ? '/ydaa-logo-full.jpeg'
-            : '/ydaa-logo.jpeg'}
+          className={`rs-logo-image${' rs-programmes-logo-image'
+            }`}
+          src={
+             '/ydaa-logo-full.jpeg'}
+            
           alt="Youth Diplomacy Academy of Africa"
         />
       </Link>
@@ -146,17 +160,49 @@ export function PublicHeader({ activePath, memberUser, memberMode = false }) {
 
 export function PublicFooter() {
   return (
-    <footer className="rs-footer">
-      <div>
-        <strong>Youth Diplomacy Academy of Africa Ltd</strong>
-        <p>A company limited by guarantee, Kampala, Uganda</p>
+    <footer className="rs-footer rs-contact-footer" id="contact">
+      <div className="rs-contact-details">
+        <h2>Contact Us</h2>
       </div>
-      <nav aria-label="Footer navigation">
-        <Link to="/portal">Verify membership or certificate</Link>
-        <a href="#privacy">Privacy notice</a>
-        <a href="#terms">Terms of use</a>
-        <a href="#contact">Contact</a>
-      </nav>
+
+      <div className="rs-social-links" aria-label="Follow and contact us">
+        <a
+          className="rs-social-link"
+          href="https://wa.me/256768845396"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Chat with us on WhatsApp"
+        >
+          <FaWhatsapp aria-hidden="true" />
+        </a>
+        <a
+          className="rs-social-link"
+          href="https://x.com/yourhandle"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Follow us on X"
+        >
+          <FaXTwitter aria-hidden="true" />
+        </a>
+        <a
+          className="rs-social-link"
+          href="https://www.tiktok.com/@yourhandle"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Follow us on TikTok"
+        >
+          <FaTiktok aria-hidden="true" />
+        </a>
+        <a
+          className="rs-social-link"
+          href="https://www.youtube.com/@yourchannel"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Visit our YouTube channel"
+        >
+          <FaYoutube aria-hidden="true" />
+        </a>
+      </div>
     </footer>
   )
 }
@@ -337,7 +383,7 @@ export function EventsDirectory() {
 
           return (
             <article className="rs-card rs-event-card" key={event.event_id}>
-              <div className={`rs-event-art rs-event-art--${category.toLowerCase()}`}>
+              <div className={`rs-event-art rs-event-art--${category.toLowerCase()}${event.poster ?  ' rs-event-art-has-poster':''}`}>
                 {event.poster ? (
                   <img src={event.poster} alt={`${event.title} poster`} loading="lazy" />
                 ) : (
@@ -612,41 +658,63 @@ export function EventsAndNews() {
 
 
 export function PortalSidebar({ member, onOpenProfile }) {
+  const location = useLocation()
+  const workspaceLinks = [
+    { label: 'Dashboard', href: '/portal', Icon: FaHouse },
+    { label: 'Opportunities', href: '/portal/opportunities', Icon: FaBriefcase },
+    { label: 'Programmes', href: '/portal/programmes', Icon: FaGraduationCap },
+    { label: 'My applications', href: '#applications', Icon: FaClipboardList },
+    { label: 'Events', href: '/portal/events', Icon: FaCalendarDays },
+  ]
+
   return (
     <aside className="rs-sidebar">
       <p className="rs-sidebar-label">WORKSPACE</p>
       <nav aria-label="Member portal">
-        {[
-          ['Dashboard', '/portal'],
-          ['Opportunities', '/portal/opportunities'],
-          ['Programmes', '/portal/programmes'],
-          ['My applications', '#applications'],
-          ['Events', '/portal/events'],
-        ].map(([label, href], index) => (
-          <a 
-          className={index === 0 ? 'active' : ''} 
-          href={href} 
-          key={label}
+        {workspaceLinks.map(({ label, href, Icon }, index) => (
+          <a
+            className={
+              (href === '/portal' && location.pathname === '/portal')
+              || (href !== '/portal' && (location.pathname === href || location.hash === href))
+                ? 'active'
+                : ''
+            }
+            href={href}
+            key={label}
           >
-            {label}
-            </a>
+            <span className="rs-sidebar-icon-wrap">
+              <Icon className="rs-sidebar-icon" aria-hidden="true" />
+            </span>
+            <span>{label}</span>
+          </a>
         ))}
       </nav>
+
       <p className="rs-sidebar-label">ACCOUNT</p>
       <nav aria-label="Account navigation">
-        <a href="#membership"
-        onClick={(event) =>{
-          event.preventDefault()
-          const section = document.getElementById('membership')
-
-          if(section){
-            section.scrollIntoView({behavior: 'smooth',block:'start'})
-          }
-        }}
-        
-        >My membership</a>
-        <a href="#profile" onClick={onOpenProfile}>My profile</a>
+        <a
+          href="#membership"
+          onClick={(event) => {
+            event.preventDefault()
+            document.getElementById('membership')?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'start',
+            })
+          }}
+        >
+          <span className="rs-sidebar-icon-wrap">
+            <FaIdCard className="rs-sidebar-icon" aria-hidden="true" />
+          </span>
+          <span>My membership</span>
+        </a>
+        <a href="#profile" onClick={onOpenProfile}>
+          <span className="rs-sidebar-icon-wrap">
+            <FaUser className="rs-sidebar-icon" aria-hidden="true" />
+          </span>
+          <span>My profile</span>
+        </a>
       </nav>
+
       {member && (
         <div className="rs-sidebar-profile">
           <span className="rs-sidebar-avatar">

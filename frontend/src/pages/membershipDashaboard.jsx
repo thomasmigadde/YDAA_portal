@@ -16,6 +16,8 @@ export function MemberDashboard({ mobile = false }) {
   const location = useLocation()
   const [account, setAccount] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [photo, setPhoto] = useState(null)
+  const [photoPreview, setPhotoPreview] = useState('')
   const [cvFile, setCvFile] = useState(null)
   const [error, setError] = useState('')
   const [profileForm, setProfileForm] = useState(null)
@@ -34,6 +36,7 @@ export function MemberDashboard({ mobile = false }) {
   const [applyingProgrammeId, setApplyingProgrammeId] = useState(null)
   const [applicationMessage, setApplicationMessage] = useState('')
   const [submittedProgrammeApplications, setSubmittedProgrammeApplications] = useState([])
+  const [applicationFilter, setApplicationFilter] = useState('All')
   const [selectedProgrammeId, setSelectedProgrammeId] = useState(null)
   const initial = {
     motivation:'',
@@ -42,6 +45,18 @@ export function MemberDashboard({ mobile = false }) {
 
   }
   const [programmeApplicationForm, setProgrammeApplicationForm] = useState({...initial})
+
+  useEffect(() => {
+    if (!photo) {
+      setPhotoPreview('')
+      return undefined
+    }
+
+    const previewUrl = URL.createObjectURL(photo)
+    setPhotoPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [photo])
+
   useEffect(() => {
     let active = true
     api.get('/api/me/')
@@ -61,6 +76,9 @@ export function MemberDashboard({ mobile = false }) {
             institution: result.user.institution || '',
             bio: result.user.bio || '',
             interests: result.user.interests || '',
+            can_offer: result.user.can_offer || '',
+            looking_for: result.user.looking_for || '',
+            recommendation_opt_in: result.user.recommendation_opt_in || false,
           })
         }
       })
@@ -96,9 +114,12 @@ export function MemberDashboard({ mobile = false }) {
       })
       if (cvFile) formData.append('cv',cvFile)
 
+      if(photo) formData.append('photo',photo) 
+
       const result = await api.patch('/api/me/', formData)
       setAccount(result)
       setCvFile(null)
+      setPhoto(null)
       setProfileMessage('Profile updated')
 
       if(location.state?.returnTo){
@@ -161,6 +182,10 @@ export function MemberDashboard({ mobile = false }) {
 
   const member = account?account.user: undefined
   const membership = account?.membership
+  const savedPhotoUrl = member?.photo
+    ? new URL(member.photo, import.meta.env.VITE_API_URL || window.location.origin).toString()
+    : ''
+  const displayedPhoto = photoPreview || savedPhotoUrl
 
   let hasMembershipApplication = false;
   const activeStatus = ['submitted', 'approved','more_information'];
@@ -203,6 +228,29 @@ export function MemberDashboard({ mobile = false }) {
   const filteredProgrammeApplications = allProgrammeApplications.filter((item) => (
     matchesSearch(item.programme_title, item.status, item.programme_id)
   ))
+  const applicationRows = [
+    ...filteredMembershipApplications.map((application) => ({
+      id: `membership-${application.application_id}`,
+      kind: 'Membership',
+      title: application.category_name || 'Membership application',
+      detail: application.chapter_name || 'YDAA membership',
+      status: application.status || 'submitted',
+    })),
+    ...filteredProgrammeApplications.map((application) => ({
+      id: `programme-${application.application_id}`,
+      kind: 'Programme',
+      title: application.programme_title || `Programme ${application.programme_id}`,
+      detail: 'Programme application',
+      status: application.status || 'draft',
+    })),
+  ]
+  const visibleApplicationRows = applicationRows.filter((application) => {
+    const status = application.status.toLowerCase()
+    if (applicationFilter === 'Waiting') return ['submitted', 'in_review', 'pending', 'reviewed'].includes(status)
+    if (applicationFilter === 'Decided') return ['approved', 'confirmed', 'rejected', 'declined'].includes(status)
+    if (applicationFilter === 'Drafts') return ['draft', 'new'].includes(status)
+    return true
+  })
 
   return (
     <div className={`rs-portal ${mobile ? 'rs-mobile-preview' : ''}`}>
@@ -245,9 +293,18 @@ export function MemberDashboard({ mobile = false }) {
               <path d="M10 21h4" />
             </svg>
           </Link>
-          <span className="rs-user-circle">
-            {member ? `${member.first_name?.[0] || ''}${member.last_name?.[0] || ''}` : 'Y'}
-          </span>
+          {member ?
+          (member.photo ? (
+            <img
+            className="rs-user-circle"
+            style ={{objectFit:'cover'}}
+            src={member.photo}
+            alt={`${member.first_name} ${member.last_name}`} />
+          ) :  (
+            <span className="rs-user-circle">
+              {member.first_name?.[0]}{member.last_name?.[0]}</span>
+          )
+         ) : null}
           {member && <span className="rs-header-member-name">{member.first_name}</span>}
           <button className="rs-sign-out" type="button" onClick={signOut}>Sign out</button>
         </div>
@@ -353,37 +410,52 @@ export function MemberDashboard({ mobile = false }) {
                       <h2>My applications</h2>
                       <p>Track your recent applications</p>
                     </div>
-                    <span className="rs-panel-count">
-                      {membershipApplications.items.length + allProgrammeApplications.length}
-                    </span>
+                    <div className="rs-application-tabs" aria-label="Filter applications">
+                      {['All', 'Waiting', 'Decided', 'Drafts'].map((filter) => (
+                        <button
+                          type="button"
+                          key={filter}
+                          className={applicationFilter === filter ? 'active' : ''}
+                          onClick={() => setApplicationFilter(filter)}
+                        >
+                          {filter}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <ListStatus
                     loading={membershipApplications.loading || programmeApplications.loading}
                     error={membershipApplications.error || programmeApplications.error}
-                    hasItems={filteredMembershipApplications.length + filteredProgrammeApplications.length > 0}
+                    hasItems={visibleApplicationRows.length > 0}
                     empty={searchTerm ? 'No applications match your search.' : 'You have not submitted any applications yet.'}
                   />
                   <div className="rs-application-list">
-                    {filteredMembershipApplications.map((application) => (
-                      <article className="rs-application-item" key={`membership-${application.application_id}`}>
-                        <span className="rs-application-icon" aria-hidden="true">M</span>
-                        <div>
-                          <strong>{application.category_name || 'Membership application'}</strong>
-                          <p>{application.chapter_name || 'YDAA membership'}</p>
-                        </div>
-                        <span className="rs-application-status">{application.status}</span>
-                      </article>
-                    ))}
-                    {filteredProgrammeApplications.map((application) => (
-                      <article className="rs-application-item" key={`programme-${application.application_id}`}>
-                        <span className="rs-application-icon rs-application-icon-programme" aria-hidden="true">P</span>
-                        <div>
-                          <strong>{application.programme_title || `Programme ${application.programme_id}`}</strong>
-                          <p>Programme application</p>
-                        </div>
-                        <span className="rs-application-status">{application.status}</span>
-                      </article>
-                    ))}
+                    {visibleApplicationRows.map((application) => {
+                      const status = application.status.toLowerCase()
+                      const decided = ['approved', 'confirmed', 'rejected', 'declined'].includes(status)
+                      const waiting = ['submitted', 'in_review', 'pending', 'reviewed'].includes(status)
+                      const isDraft = ['draft', 'new'].includes(status)
+                      const stage = isDraft ? 'Draft' : waiting ? 'In review' : decided ? 'Decision' : 'Submitted'
+                      return (
+                        <article className="rs-application-item" key={application.id}>
+                          <span className={`rs-application-icon${application.kind === 'Programme' ? ' rs-application-icon-programme' : ''}`} aria-hidden="true">
+                            {application.kind === 'Programme' ? 'P' : 'M'}
+                          </span>
+                          <div className="rs-application-copy">
+                            <small>{application.kind}</small>
+                            <strong>{application.title}</strong>
+                            <p>{application.detail}</p>
+                          </div>
+                          <div className="rs-application-progress" aria-label={`Application stage: ${stage}`}>
+                            <span className="complete"><i /></span>
+                            <span className={waiting || decided ? 'complete' : ''}><i /></span>
+                            <span className={decided ? 'complete' : isDraft ? 'current' : ''}><i /></span>
+                            <span className="stage-label">{stage}</span>
+                          </div>
+                          <span className={`rs-application-status${decided ? ' is-decided' : ''}`}>{application.status}</span>
+                        </article>
+                      )
+                    })}
                   </div>
                   {applicationMessage && <p role="status">{applicationMessage}</p>}
                 </section>
@@ -563,76 +635,129 @@ export function MemberDashboard({ mobile = false }) {
                 </section>
               </div>
 
-              <details
-                className="rs-dashboard-profile"
-                id="profile"
-                open={profileOpen}
-                onToggle={(event) => setProfileOpen(event.currentTarget.open)}
-              >
-                <summary>
-                  <span><strong>My profile</strong><small>Update your contact details and interests</small></span>
-                  <span className="rs-profile-email">{member.email}</span>
-                </summary>
-                <div className="rs-profile-content">
-                  {account.roles?.length > 0 && <p>Roles: {account.roles.join(', ')}</p>}
-                  <form onSubmit={saveProfile}>
-                    {[
-                      ['first_name', 'First name'],
-                      ['last_name', 'Last name'],
-                      ['phone_number', 'Phone number'],
-                      ['address', 'Address'],
-                      ['country', 'Country'],
-                      ['institution', 'Institution'],
-                    ].map(([name, label]) => (
-                      <label key={name}>
-                        {label}
-                        <input
-                          name={name}
-                          value={profileForm?.[name] || ''}
-                          onChange={updateProfileField}
-                          required={['first_name', 'last_name', 'phone_number', 'address'].includes(name)
-                            || (name === 'institution' && member?.account_type==='partner')}
-                        />
+              <section className="rs-profile-page" id="profile">
+                <h2>My profile</h2>
+                <div className="rs-profile-layout">
+                  <aside className="rs-profile-summary-card">
+                    <div className="rs-profile-avatar">
+                      {displayedPhoto ? (
+                        <img src={displayedPhoto} alt={`${member.first_name} ${member.last_name}`} />
+                      ) : (
+                        <span>{member.first_name?.[0]}{member.last_name?.[0]}</span>
+                      )}
+                    </div>
+                    <h3>{member.first_name} {member.last_name}</h3>
+                    <p>{member.institution ? `${member.institution}, ` : ''}{member.country || 'YDAA member'}</p>
+                    <strong>Your profile is {profileCompletion}% complete</strong>
+                    <div className="rs-profile-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={profileCompletion}>
+                      <span style={{ width: `${profileCompletion}%` }} />
+                    </div>
+                    <label className="rs-profile-photo-button">
+                      {photo ? 'Photo selected' : 'Change photo'}
+                      <input
+                        type="file"
+                        accept=".webp,.jpg,.jpeg,.png"
+                        onChange={(event) => setPhoto(event.target.files?.[0] || null)}
+                      />
+                    </label>
+                  </aside>
+
+                  <div className="rs-profile-details-card">
+                    {account.roles?.length > 0 && <p className="rs-profile-roles">Roles: {account.roles.join(', ')}</p>}
+                    <form onSubmit={saveProfile}>
+                      <h3>My details</h3>
+                      <div className="rs-profile-fields">
+                        {[
+                          ['first_name', 'First name'],
+                          ['last_name', 'Last name'],
+                          ['phone_number', 'Phone number'],
+                          ['country', 'Country'],
+                          ['institution', member?.account_type === 'partner' ? 'Organisation' : 'Where you work or study'],
+                          ['address', 'Town or city'],
+                        ].map(([name, label]) => (
+                          <label key={name}>
+                            {label}
+                            <input
+                              name={name}
+                              value={profileForm?.[name] || ''}
+                              onChange={updateProfileField}
+                              required={['first_name', 'last_name', 'phone_number', 'address'].includes(name)
+                                || (name === 'institution' && member?.account_type === 'partner')}
+                            />
+                          </label>
+                        ))}
+                      </div>
+
+                      <label className="rs-profile-email-field">
+                        Email
+                        <input value={member.email || ''} readOnly />
                       </label>
-                    ))}
+
+                      <fieldset className="rs-profile-interests">
+                        <legend>My interests</legend>
+                        {['Negotiation', 'Trade and AfCFTA', 'Peace and security', 'Climate', 'International law', 'Protocol'].map((interest) => {
+                          const selected = String(profileForm?.interests || '').split(',').map((value) => value.trim()).includes(interest)
+                          return (
+                            <label key={interest}>
+                              <input
+                                type="checkbox"
+                                checked={selected}
+                                onChange={(event) => {
+                                  const current = String(profileForm?.interests || '').split(',').map((value) => value.trim()).filter(Boolean)
+                                  const next = event.target.checked
+                                    ? [...new Set([...current, interest])]
+                                    : current.filter((value) => value !== interest)
+                                  setProfileForm((currentForm) => ({ ...currentForm, interests: next.join(', ') }))
+                                }}
+                              />
+                              {interest}
+                            </label>
+                          )
+                        })}
+                      </fieldset>
+
+                      <label className="rs-profile-about">
+                        About me
+                        <textarea name="bio" value={profileForm?.bio || ''} onChange={updateProfileField} placeholder="A few lines that other members will read" />
+                      </label>
+
                       {member?.account_type === 'individual' && (
-                      <label>
-                        CV (PDF, DOC, or DOCX; maximum 5 MB)
+                        <label className="rs-profile-cv-upload">
+                          <input
+                            type="file"
+                            name="cv"
+                            accept=".pdf,.doc,.docx"
+                            required={!member?.cv}
+                            onChange={(event) => setCvFile(event.target.files?.[0] || null)}
+                          />
+                          <span aria-hidden="true">↑</span>
+                          {cvFile ? cvFile.name : member?.cv ? 'Replace your CV, PDF or Word' : 'Add your CV, PDF or Word'}
+                        </label>
+                      )}
+
+                      <label className="rs-profile-recommendation">
                         <input
-                          type="file"
-                          name="cv"
-                          accept=".pdf,.doc,.docx"
-                          required={!member?.cv}
+                          type="checkbox"
+                          name="recommendation_opt_in"
+                          checked={Boolean(profileForm?.recommendation_opt_in)}
                           onChange={(event) =>
-                            setCvFile(event.target.files?.[0] || null)
+                            setProfileForm((current) => ({
+                              ...current,
+                              recommendation_opt_in: event.target.checked,
+                            }))
                           }
                         />
-                        {member?.cv && (
-                          <a
-                            href={member.cv}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            View current CV
-                          </a>
-                        )}
+                        Allow member recommendations
                       </label>
-                    )}
-                    <label>
-                      Bio
-                      <textarea name="bio" value={profileForm?.bio || ''} onChange={updateProfileField} />
-                    </label>
-                    <label>
-                      Interests
-                      <textarea name="interests" value={profileForm?.interests || ''} onChange={updateProfileField} />
-                    </label>
-                    {profileMessage && <p role="status">{profileMessage}</p>}
-                    <button type="submit" disabled={savingProfile || !profileForm}>
-                      {savingProfile ? 'Saving...' : 'Save profile'}
-                    </button>
-                  </form>
+
+                      {profileMessage && <p className="rs-profile-message" role="status">{profileMessage}</p>}
+                      <button type="submit" disabled={savingProfile || !profileForm}>
+                        {savingProfile ? 'Saving...' : 'Save changes'}
+                      </button>
+                    </form>
+                  </div>
                 </div>
-              </details>
+              </section>
             </>
           )}
         </main>
