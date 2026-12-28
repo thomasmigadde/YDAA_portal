@@ -6,7 +6,6 @@ export default function PublicHeader() {
   const {register} = useNavigation();
   return (
     <header className="public-header">
-      <Brand />
       <nav className="public-nav" aria-label="Main navigation">
         <a response="#about">About</a>
         <a response="api.get('/programes', {title: 'title' , description:'description' ,})" >Programmes</a>

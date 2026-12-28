@@ -11,6 +11,7 @@ from rest_framework.response import Response
 try:
     from google import genai
     from google.genai import errors
+
 except ImportError:
     genai = None
     errors = None
@@ -35,8 +36,7 @@ def _profile(member):
         "looking_for": member.looking_for[:500],
         "interests": member.interests[:300],
         "country": member.country[:100],
-        "chapter": member.chapter.chapter_name if member.chapter else "",
-    }
+   }
 
 
 @api_view(["GET"])
@@ -57,6 +57,8 @@ def member_recommendations(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+        
+
     current_offers = _tokens(current_profile["can_offer"])
     current_needs = _tokens(current_profile["looking_for"])
     current_interests = _tokens(current_profile["interests"])
@@ -67,7 +69,6 @@ def member_recommendations(request):
             recommendation_opt_in=True,
         )
         .exclude(pk=current_member.pk)
-        .select_related("chapter")
         .order_by("pk")
     )
 
@@ -217,3 +218,5 @@ def member_recommendations(request):
             break
 
     return Response(response_data) 
+
+
